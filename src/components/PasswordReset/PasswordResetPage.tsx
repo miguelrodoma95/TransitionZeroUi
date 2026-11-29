@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Circle, CircleCheck, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import type { FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { AuthApiError, forgotPassword, resetPassword } from "../../services/authService";
+import { AuthApiError, forgotPassword, resetPassword, getAuthErrorMessage } from "../../services/authService";
 import { AuthLayout } from "../AuthPage/AuthPage";
 import { usePasswordResetPageStyles } from "./PasswordResetPage.styles";
 
@@ -65,8 +65,8 @@ export function ForgotPasswordPage() {
       setEmail(normalizedEmail);
       setCountdown(60);
       setPhase("sent");
-    } catch {
-      setEmailError("We couldn't reach the service. Check your connection and try again.");
+    } catch (err) {
+      setEmailError(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -77,8 +77,8 @@ export function ForgotPasswordPage() {
     try {
       await forgotPassword(email);
       setCountdown(60);
-    } catch {
-      setEmailError("We couldn't reach the service. Check your connection and try again.");
+    } catch (err) {
+      setEmailError(getAuthErrorMessage(err));
     } finally {
       setResending(false);
     }
@@ -198,7 +198,7 @@ export function ResetPasswordPage() {
       if (error instanceof AuthApiError && (error.status === 400 || error.status === 401)) {
         setOutcome("expired");
       } else {
-        setPasswordError("We couldn't reach the service. Check your connection and try again.");
+        setPasswordError(getAuthErrorMessage(error));
       }
     } finally {
       setLoading(false);
