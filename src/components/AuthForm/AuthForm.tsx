@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { ArrowRight, Check, Circle, CircleCheck, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { EmailNotConfirmedError, login, register, resendConfirmation } from "../../services/authService";
+import { EmailNotConfirmedError, login, register, resendConfirmation, getAuthErrorMessage } from "../../services/authService";
 import type { AuthMode } from "../../types";
 import type { FormEvent } from "react";
 import { useAuthFormStyles } from "./AuthForm.styles";
@@ -69,7 +69,7 @@ export function AuthForm({ mode, onAuthenticated }: AuthFormProps) {
         setPhase("confirm-email");
         setError("");
       } else {
-        setError("We couldn't reach the service. Check your connection and try again.");
+        setError(getAuthErrorMessage(submitError));
         setInvalidField(null);
       }
     } finally {
@@ -83,8 +83,8 @@ export function AuthForm({ mode, onAuthenticated }: AuthFormProps) {
     try {
       await resendConfirmation(email);
       setCountdown(60);
-    } catch {
-      setError("We couldn't reach the service. Check your connection and try again.");
+    } catch (err) {
+      setError(getAuthErrorMessage(err));
     } finally {
       setResending(false);
     }

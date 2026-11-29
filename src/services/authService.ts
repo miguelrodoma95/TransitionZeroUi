@@ -119,6 +119,26 @@ export async function register(email: string, password: string): Promise<void> {
   }
 }
 
+function getErrorMessage(error: unknown): string {
+  if (error instanceof AuthApiError) {
+    if (error.status === 401) {
+      return "Invalid email or password.";
+    }
+    if (error.status >= 500) {
+      return "Something went wrong on our side. Please try again in a moment.";
+    }
+    if (error.status === 400) {
+      return error.message;
+    }
+    return error.message;
+  }
+  return "We couldn't reach the service. Check your connection and try again.";
+}
+
+export function getAuthErrorMessage(error: unknown): string {
+  return getErrorMessage(error);
+}
+
 export async function login(email: string, password: string): Promise<void> {
   const normalizedEmail = email.trim().toLowerCase();
   try {
@@ -180,15 +200,14 @@ export async function resendConfirmation(email: string): Promise<void> {
 }
 
 export async function forgotPassword(email: string): Promise<void> {
-  const response = await fetch(getApiUrl("/api/auth/forgotPassword"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email.trim().toLowerCase() }),
-    credentials: "omit",
-  });
-
-  if (!response.ok) {
-    await response.body?.cancel();
+  try {
+    await request<void>("/api/auth/forgotPassword", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim().toLowerCase() }),
+    });
+  } catch (error) {
+    // Intentionally swallow all errors for forgot-password to maintain enumeration safety
+    // The UI will show "if an account exists" message regardless
   }
 }
 
