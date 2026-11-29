@@ -5,6 +5,8 @@ import { ForgotPasswordPage, ResetPasswordPage } from "../components/PasswordRes
 import { AthleteOnboardingModal } from "../components/AthleteOnboardingModal/AthleteOnboardingModal";
 import { Dashboard } from "../components/Dashboard/Dashboard";
 import { ConfirmEmailPage } from "../components/ConfirmEmail/ConfirmEmailPage";
+import { RacePicker } from "../components/RacePicker/RacePicker";
+import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getSavedProfile, saveProfile } from "../services/mockAuth";
 import { getSignedInEmail, logout } from "../services/authService";
 import type { AthleteProfile } from "../types";
@@ -29,11 +31,17 @@ export default function App() {
     setOnboardingEmail(email);
   };
 
-  const handleOnboardingComplete = (newProfile: AthleteProfile) => {
+  const handleOnboardingComplete = (newProfile: AthleteProfile, selection?: { raceId: string; intent: RaceIntent }) => {
     saveProfile(newProfile);
     setProfile(newProfile);
     setOnboardingEmail(null);
-    navigate("/dashboard");
+    if (selection?.intent === "plan") {
+      // TODO: Replace the trip-planning stub when trip creation is available.
+      navigate(`/trips/new?raceId=${encodeURIComponent(selection.raceId)}`);
+    } else {
+      // TODO: Persist tracked race selections when the tracker is available.
+      navigate("/dashboard");
+    }
   };
 
   const handleSignOut = () => {
@@ -64,11 +72,37 @@ export default function App() {
           path="/dashboard"
           element={
             getSignedInEmail() === profile?.email.toLowerCase() && profile ? (
-              <Dashboard profile={profile} onSignOut={handleSignOut} />
+              <Dashboard profile={profile} onSignOut={handleSignOut} onPlanRace={() => navigate("/races")} />
             ) : (
               <Navigate to="/sign-in" replace />
             )
           }
+        />
+        <Route
+          path="/races"
+          element={getSignedInEmail() === profile?.email.toLowerCase() && profile ? (
+            <main className={styles.racePage}>
+              <RacePicker variant="dashboard" onSelect={async (raceId, intent) => {
+                if (intent === "plan") {
+                  // TODO: Replace the trip-planning stub when trip creation is available.
+                  navigate(`/trips/new?raceId=${encodeURIComponent(raceId)}`);
+                } else {
+                  // TODO: Persist the tracked race when the tracker is available.
+                  void raceId;
+                }
+              }} />
+            </main>
+          ) : <Navigate to="/sign-in" replace />}
+        />
+        <Route
+          path="/trips/new"
+          element={getSignedInEmail() === profile?.email.toLowerCase() && profile ? (
+            <main className={styles.tripStub}>
+              <h1>Trip planning is coming soon.</h1>
+              <p>Your selected race will be used when trip creation is available.</p>
+              <button type="button" onClick={() => navigate("/races")}>Back to races</button>
+            </main>
+          ) : <Navigate to="/sign-in" replace />}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
