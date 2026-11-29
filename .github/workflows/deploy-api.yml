@@ -69,27 +69,9 @@ jobs:
           fi
           printf '::add-mask::%s\n' "$connection_string"
 
-          if ! catalog="$(printf '%s' "$connection_string" | python3 -c '
-          import sys
-
-          catalogs = []
-          for segment in sys.stdin.read().split(";"):
-              key, separator, value = segment.partition("=")
-              if separator and key.strip().casefold() == "initial catalog":
-                  catalogs.append(value.strip())
-
-          if len(catalogs) != 1:
-              raise SystemExit(2)
-          print(catalogs[0])
-          ')"; then
-            echo "::error::The dev SQL connection string must contain exactly one Initial Catalog."
-            exit 1
-          fi
-
-          if [[ "$catalog" != "tz-dev" ]]; then
-            echo "::error::Refusing migration: the dev catalog must be exactly tz-dev."
-            exit 1
-          fi
+          ConnectionStrings__DefaultConnection="$connection_string" \
+            dotnet run --no-build --no-launch-profile --configuration Release \
+              --project api/TransitionZero.Api -- --verify-dev-catalog
 
           printf 'MIGRATION_SQL_CONNECTION_STRING=%s\n' "$connection_string" >> "$GITHUB_ENV"
           printf 'ConnectionStrings__DefaultConnection=%s\n' "$connection_string" >> "$GITHUB_ENV"

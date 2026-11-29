@@ -16,6 +16,12 @@ if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be configured.");
 }
 
+if (args.Contains("--verify-dev-catalog") || args.Contains("--seed-races"))
+{
+    await RaceCatalogImport.RunAsync(args, connectionString);
+    return;
+}
+
 var blobUri = builder.Configuration["DataProtection:BlobUri"];
 var keyVaultKeyUri = builder.Configuration["DataProtection:KeyVaultKeyUri"];
 if (!Uri.TryCreate(blobUri, UriKind.Absolute, out var dataProtectionBlobUri) ||
@@ -61,6 +67,7 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 
 builder.Services.AddSingleton(new EmailClient(acsEndpointUri, credential));
 builder.Services.AddTransient<IEmailSender<ApplicationUser>, AcsEmailSender>();
+builder.Services.AddScoped<IRaceCatalogService, RaceCatalogService>();
 builder.Services.AddControllers();
 
 var app = builder.Build();
