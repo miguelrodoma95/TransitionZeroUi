@@ -4,3 +4,14 @@ GET {{TransitionZero.Api_HostAddress}}/health
 Accept: application/json
 
 ###
+
+# Authenticate with the app's identity endpoints before sending these requests.
+GET {{TransitionZero.Api_HostAddress}}/api/races?discipline=run&q=london&featured=true
+
+###
+
+GET {{TransitionZero.Api_HostAddress}}/api/races/run-london-marathon
+
+###
+
+GET {{TransitionZero.Api_HostAddress}}/api/races/nope
