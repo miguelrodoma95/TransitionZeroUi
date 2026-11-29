@@ -10,17 +10,18 @@ import { useDashboardStyles } from "./Dashboard.styles";
 interface DashboardProps {
   profile: AthleteProfile;
   onSignOut: () => void;
+  onPlanRace: () => void;
 }
 
-export function Dashboard({ profile, onSignOut }: DashboardProps) {
+export function Dashboard({ profile, onSignOut, onPlanRace }: DashboardProps) {
   if (!profile.firstRace) {
-    return <DashboardEmptyState profile={profile} onSignOut={onSignOut} />;
+    return <DashboardEmptyState profile={profile} onSignOut={onSignOut} onPlanRace={onPlanRace} />;
   }
 
-  return <ExistingDashboard profile={profile} onSignOut={onSignOut} />;
+  return <ExistingDashboard profile={profile} onSignOut={onSignOut} onPlanRace={onPlanRace} />;
 }
 
-function ExistingDashboard({ profile, onSignOut }: DashboardProps) {
+function ExistingDashboard({ profile, onSignOut, onPlanRace }: DashboardProps) {
   const styles = useDashboardStyles();
   const [menuOpen, setMenuOpen] = useState(false);
   const sportIcons = [Footprints, Waves, Bike];
@@ -141,6 +142,7 @@ function ExistingDashboard({ profile, onSignOut }: DashboardProps) {
               </p>
             </div>
             <span className={styles.nextStepStatus}><span /> {profile.firstRace ? "RACE DETAILS SAVED" : "READY WHEN YOU ARE"}</span>
+            <button type="button" className={styles.editProfile} onClick={onPlanRace}>Plan a race <ArrowRight size={15} /></button>
           </section>
           <footer className={styles.dashboardFooter}><Brand /><span>Built for the journey to your next start line.</span><button type="button" onClick={onSignOut}>SIGN OUT</button></footer>
         </div>

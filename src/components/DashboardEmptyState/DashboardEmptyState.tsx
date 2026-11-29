@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
-  Bike,
-  CalendarDays,
   CircleHelp,
   Compass,
-  Dumbbell,
-  Footprints,
   LogOut,
   MapPin,
   Menu,
-  Waves,
   X,
   UserRound,
 } from "lucide-react";
@@ -19,15 +14,11 @@ import type { AthleteProfile, Discipline } from "../../types";
 import { DISCIPLINES } from "../../types";
 import { Brand } from "../Brand/Brand";
 import { useDashboardEmptyStateStyles } from "./DashboardEmptyState.styles";
-import {
-  defaultRaceSuggestionIds,
-  mockRaceSuggestions,
-  type RaceSuggestion,
-} from "../../utils/mockData/raceSuggestions";
 
 interface DashboardEmptyStateProps {
   profile: AthleteProfile;
   onSignOut: () => void;
+  onPlanRace: () => void;
 }
 
 interface DialogContent {
@@ -36,90 +27,16 @@ interface DialogContent {
   details?: string[];
 }
 
-const disciplineIcons = {
-  run: Footprints,
-  triathlon: Bike,
-  hyrox: Dumbbell,
-  cycling: Bike,
-  "open-water-swim": Waves,
-} satisfies Record<Discipline, typeof Footprints>;
-
-function getRaceSuggestions(disciplines: Discipline[]): RaceSuggestion[] {
-  if (disciplines.length === 0) {
-    return defaultRaceSuggestionIds.flatMap((id) => {
-      const suggestion = mockRaceSuggestions.find((race) => race.id === id);
-      return suggestion ? [suggestion] : [];
-    });
-  }
-
-  const groupedSuggestions = disciplines.map((discipline) =>
-    mockRaceSuggestions.filter((race) => race.discipline === discipline),
-  );
-  const selectedSuggestions: typeof mockRaceSuggestions = [];
-
-  for (let index = 0; selectedSuggestions.length < 6; index += 1) {
-    for (const suggestions of groupedSuggestions) {
-      const suggestion = suggestions[index];
-      if (suggestion && selectedSuggestions.length < 6) {
-        selectedSuggestions.push(suggestion);
-      }
-    }
-  }
-
-  return selectedSuggestions;
-}
-
 function getDisciplineLabel(discipline: Discipline): string {
   return DISCIPLINES.find((item) => item.value === discipline)?.label ?? discipline;
 }
 
-function RaceCard({
-  race,
-  onPlan,
-  onTrack,
-}: {
-  race: RaceSuggestion;
-  onPlan: () => void;
-  onTrack: () => void;
-}) {
-  const styles = useDashboardEmptyStateStyles();
-  const SportIcon = disciplineIcons[race.discipline];
-
-  return (
-    <article className={styles.raceCard}>
-      <div className={styles.raceDiscipline}>
-        <SportIcon size={15} aria-hidden="true" />
-        <span>{getDisciplineLabel(race.discipline)}</span>
-      </div>
-      <h3 className={styles.raceName}>{race.name}</h3>
-      <p className={styles.raceLocation}><MapPin size={14} aria-hidden="true" />{race.location}</p>
-      <p className={styles.raceDate}><CalendarDays size={14} aria-hidden="true" />{race.typicalDate}</p>
-      <span className={styles.raceDistance}>{race.distance}</span>
-      {race.entry !== "Open entry" && (
-        <span className={styles.raceEntry}>{race.entryLabel ?? race.entry}</span>
-      )}
-      <div className={styles.raceActions}>
-        {race.entry === "Open entry" ? (
-          <button className={styles.racePrimaryAction} type="button" onClick={onPlan}>Plan this race</button>
-        ) : (
-          <button className={styles.racePrimaryAction} type="button" onClick={onTrack}>Track it</button>
-        )}
-      </div>
-    </article>
-  );
-}
-
-export function DashboardEmptyState({ profile, onSignOut }: DashboardEmptyStateProps) {
+export function DashboardEmptyState({ profile, onSignOut, onPlanRace }: DashboardEmptyStateProps) {
   const styles = useDashboardEmptyStateStyles();
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogContent | null>(null);
-  const [activeDiscipline, setActiveDiscipline] = useState<Discipline | null>(null);
   const greetingName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
   const avatarInitial = greetingName.charAt(0).toUpperCase();
-  const suggestions = getRaceSuggestions(profile.disciplines);
-  const visibleSuggestions = activeDiscipline
-    ? mockRaceSuggestions.filter((race) => race.discipline === activeDiscipline)
-    : suggestions;
 
   useEffect(() => {
     if (!dialog) return undefined;
@@ -209,14 +126,11 @@ export function DashboardEmptyState({ profile, onSignOut }: DashboardEmptyStateP
                 <button
                   type="button"
                   className={styles.heroPrimary}
-                  onClick={() => setDialog({
-                    heading: "Add your first race",
-                    description: "Start with the race name and date.",
-                  })}
+                  onClick={onPlanRace}
                 >
-                  <span aria-hidden="true">+</span>Add your first race
+                  <span aria-hidden="true">+</span>Plan a race
                 </button>
-                <a className={styles.heroSecondary} href="#popular-races">Browse popular races ↓</a>
+                <button type="button" className={styles.heroSecondary} onClick={onPlanRace}>Browse popular races ↓</button>
               </div>
             </div>
             <div className={styles.heroArtwork} aria-hidden="true">
@@ -229,62 +143,6 @@ export function DashboardEmptyState({ profile, onSignOut }: DashboardEmptyStateP
                 <circle cx="418" cy="63" r="9" />
               </svg>
               <span className={styles.routeLabel}><MapPin size={13} />THE JOURNEY BEGINS</span>
-            </div>
-          </section>
-
-          <section className={styles.raceSection} id="popular-races" aria-labelledby="popular-races-heading">
-            <div className={styles.sectionHeading}>
-              <div>
-                <p className={styles.eyebrow}><span className={styles.eyebrowMark} />{profile.disciplines.length ? "FOR YOUR DISCIPLINES" : "RACE IDEAS TO EXPLORE"}</p>
-                <h2 id="popular-races-heading">{profile.disciplines.length ? "Popular in your sports." : "Popular races."}</h2>
-              </div>
-            </div>
-            {profile.disciplines.length > 0 && (
-              <div className={styles.disciplineChips} aria-label="Filter races by discipline">
-                {activeDiscipline && (
-                  <button
-                    className={styles.disciplineChip}
-                    type="button"
-                    aria-label="Show all race suggestions"
-                    onClick={() => setActiveDiscipline(null)}
-                  >
-                    All
-                  </button>
-                )}
-                {profile.disciplines.map((discipline) => {
-                  const SportIcon = disciplineIcons[discipline];
-                  return (
-                    <button
-                      className={mergeClasses(
-                        styles.disciplineChip,
-                        activeDiscipline === discipline && styles.disciplineChipActive,
-                      )}
-                      key={discipline}
-                      type="button"
-                      aria-pressed={activeDiscipline === discipline}
-                      onClick={() => setActiveDiscipline((active) => active === discipline ? null : discipline)}
-                    >
-                      <SportIcon size={14} aria-hidden="true" />{getDisciplineLabel(discipline)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <div className={styles.raceGrid}>
-              {visibleSuggestions.map((race) => (
-                <RaceCard
-                  key={race.id}
-                  race={race}
-                  onPlan={() => setDialog({
-                    heading: `Plan ${race.name}`,
-                    description: "Add this race to start planning your weekend.",
-                  })}
-                  onTrack={() => setDialog({
-                    heading: `Track ${race.name}`,
-                    description: "Keep an eye on its next registration window.",
-                  })}
-                />
-              ))}
             </div>
           </section>
 
