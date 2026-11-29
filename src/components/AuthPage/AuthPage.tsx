@@ -2,6 +2,7 @@ import { CircleHelp, ListChecks, Map, Plane } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AuthMode } from "../../types";
 import { Brand } from "../Brand/Brand";
+import { ElevationProfile } from "./ElevationProfile";
 import { useAuthPageStyles } from "./AuthPage.styles";
 import { AuthForm } from "../AuthForm/AuthForm";
 
@@ -24,14 +25,6 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className={styles.layout}>
       <section className={styles.story} aria-label="About TransitionZero">
-        <div className={styles.gallery} aria-hidden="true">
-          <img className={styles.galleryImage} src="/images/landing_swim.jpg" alt="" />
-          <img className={styles.galleryImage} src="/images/landing_bike.jpg" alt="" />
-          <img className={styles.galleryImage} src="/images/landing_run.jpg" alt="" />
-          <img className={styles.galleryImage} src="/images/landing_hyrox.jpg" alt="" />
-          <div className={styles.galleryTreatment} />
-          <div className={styles.runTreatment} />
-        </div>
         <div className={styles.storyTop}>
           <Brand inverse />
         </div>
@@ -39,15 +32,19 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <div className={styles.storyCopy}>
           <div className={styles.storyIntro}>
             <p className={styles.eyebrow}>YOUR RACE. YOUR WAY</p>
-            <h1 className={styles.storyHeading}>Make the miles<br />before the <em>start line</em><br />feel effortless.</h1>
-            <p className={styles.storyDescription}>
-              Your complete race weekend planner.
-            </p>
+            <h1 className={styles.storyHeading}>Make the miles before the <em>start line</em> feel effortless.</h1>
+            <div className={styles.elevationProfileWrapper}>
+              <ElevationProfile />
+            </div>
+            <p className={styles.disciplineLine}>MARATHONS · IRONMAN & 70.3 · HYROX · GRAN FONDOS · OPEN-WATER SWIMS</p>
           </div>
+        </div>
+
+        <div className={styles.storyFooter}>
           <div className={styles.storyBenefits}>
             <div className={styles.storyBenefit}><span className={styles.benefitIcon}><Plane size={15} /></span><span>Your travel plans, all in one timeline</span></div>
-            <div className={styles.storyBenefit}><span className={styles.benefitIcon}><ListChecks size={15} /></span><span>Built-in gear checklists for every discipline</span></div>
-            <div className={styles.storyBenefit}><span className={styles.benefitIcon}><Map size={15} /></span><span>Spectator viewing plans and course maps</span></div>
+            <div className={styles.storyBenefit}><span className={styles.benefitIcon}><ListChecks size={15} /></span><span>Built-in gear checklists</span></div>
+            <div className={styles.storyBenefit}><span className={styles.benefitIcon}><Map size={15} /></span><span>Spectator plans & course maps</span></div>
           </div>
           <span className={styles.storyCopyright}>© TransitionZero</span>
         </div>
