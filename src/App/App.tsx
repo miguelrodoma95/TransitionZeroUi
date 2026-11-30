@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthPage } from "../components/AuthPage/AuthPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "../components/PasswordReset/PasswordResetPage";
@@ -7,34 +7,44 @@ import { Dashboard } from "../components/Dashboard/Dashboard";
 import { ConfirmEmailPage } from "../components/ConfirmEmail/ConfirmEmailPage";
 import { RacePicker } from "../components/RacePicker/RacePicker";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
-import { getSavedProfile, saveProfile } from "../services/mockAuth";
-import { getSignedInEmail, logout } from "../services/authService";
+import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
+import { getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
 import type { AthleteProfile } from "../types";
 import { useAppStyles, useGlobalStyles } from "./App.styles";
 
 export default function App() {
   useGlobalStyles();
   const styles = useAppStyles();
-  const [profile, setProfile] = useState<AthleteProfile | null>(getSavedProfile);
-  const [onboardingEmail, setOnboardingEmail] = useState<string | null>(null);
+  const [profile, setProfile] = useState<AthleteProfile | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(() => Boolean(getSignedInEmail()));
+  const [profileError, setProfileError] = useState("");
+  const [retry, setRetry] = useState(0);
   const navigate = useNavigate();
 
-  const handleAuthenticated = (email: string) => {
-    const savedProfile = getSavedProfile();
-    if (savedProfile?.email.toLowerCase() === email.toLowerCase()) {
-      setProfile(savedProfile);
-      navigate("/dashboard");
-      return;
-    }
+  useEffect(() => {
+    if (!getSignedInEmail()) return;
+    let active = true;
+    setLoadingProfile(true);
+    setProfileError("");
+    getProfile().then((saved) => {
+      if (active) setProfile(saved);
+    }).catch((error: unknown) => {
+      if (active) setProfileError(getAuthErrorMessage(error));
+    }).finally(() => {
+      if (active) setLoadingProfile(false);
+    });
+    return () => { active = false; };
+  }, [retry]);
 
-    setProfile(null);
-    setOnboardingEmail(email);
+  const handleAuthenticated = async (_email: string) => {
+    const saved = await getProfile();
+    setProfile(saved);
+    navigate("/dashboard");
   };
 
-  const handleOnboardingComplete = (newProfile: AthleteProfile, selection?: { raceId: string; intent: RaceIntent }) => {
-    saveProfile(newProfile);
-    setProfile(newProfile);
-    setOnboardingEmail(null);
+  const handleOnboardingComplete = async (selection?: { raceId: string; intent: RaceIntent }) => {
+    const saved = await completeOnboarding();
+    setProfile(saved);
     if (selection?.intent === "plan") {
       // TODO: Replace the trip-planning stub when trip creation is available.
       navigate(`/trips/new?raceId=${encodeURIComponent(selection.raceId)}`);
@@ -45,10 +55,14 @@ export default function App() {
   };
 
   const handleSignOut = () => {
+    setProfile(null);
     void logout().catch(() => {
       console.error("The API could not confirm sign-out; local credentials were cleared.");
     }).finally(() => navigate("/sign-in"));
   };
+
+  if (loadingProfile) return <div role="status">Loading your profile...</div>;
+  if (profileError) return <div role="alert">{profileError} <button type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button> <button type="button" onClick={() => { setProfileError(""); handleSignOut(); }}>Sign out</button></div>;
 
   return (
     <div className={styles.root}>
@@ -71,7 +85,7 @@ export default function App() {
         <Route
           path="/dashboard"
           element={
-            getSignedInEmail() === profile?.email.toLowerCase() && profile ? (
+            getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
               <Dashboard profile={profile} onSignOut={handleSignOut} onPlanRace={() => navigate("/races")} />
             ) : (
               <Navigate to="/sign-in" replace />
@@ -80,7 +94,7 @@ export default function App() {
         />
         <Route
           path="/races"
-          element={getSignedInEmail() === profile?.email.toLowerCase() && profile ? (
+          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
             <main className={styles.racePage}>
               <RacePicker variant="dashboard" onSelect={async (raceId, intent) => {
                 if (intent === "plan") {
@@ -96,7 +110,7 @@ export default function App() {
         />
         <Route
           path="/trips/new"
-          element={getSignedInEmail() === profile?.email.toLowerCase() && profile ? (
+          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
             <main className={styles.tripStub}>
               <h1>Trip planning is coming soon.</h1>
               <p>Your selected race will be used when trip creation is available.</p>
@@ -106,12 +120,13 @@ export default function App() {
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {onboardingEmail && (
+      {profile && !profile.onboardingCompleted && (
         <AthleteOnboardingModal
-          email={onboardingEmail}
+          profile={profile}
+          onSave={async (displayName, disciplines) => { setProfile(await saveProfile(displayName, disciplines)); }}
           onComplete={handleOnboardingComplete}
           onDismiss={() => {
-            setOnboardingEmail(null);
+            setProfile(null);
             navigate("/sign-in");
           }}
         />

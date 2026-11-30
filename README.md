@@ -162,6 +162,8 @@ The API guard checks the resolved connection string, including environment-varia
 
 The expected count assumes the development catalog remains populated. ACS managed-domain sending is capped at 10 emails per hour; coordinate tests so you do not exhaust the limit.
 
+The authenticated profile is stored server-side. `GET /api/profile` returns the email, nullable display name, disciplines and onboarding status. `PUT /api/profile` replaces the display name and disciplines; allowed discipline values are `run`, `triathlon`, `hyrox`, `cycling` and `swim`. `POST /api/profile/complete-onboarding` marks onboarding complete idempotently. The user is always identified from the bearer token. Onboarding saves step 1 before the race picker; skipping step 1 also saves the entered details and completes onboarding.
+
 ## 8. Troubleshooting
 
 - **`npm ci` fails with EPERM, or `tsc`/`vite` is missing:** an earlier install may have been interrupted or Vite may still be running. Stop the dev server, remove `node_modules`, and rerun `npm ci` from the root:

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
 import type { FormEvent } from "react";
-import type { AthleteProfile, Discipline, OnboardingPayload } from "../../types";
+import type { AthleteProfile, Discipline } from "../../types";
 import { DISCIPLINES } from "../../types";
 import { Brand } from "../Brand/Brand";
 import { RacePicker } from "../RacePicker/RacePicker";
@@ -10,23 +10,19 @@ import type { RaceIntent } from "../RacePicker/RacePicker";
 import { useAthleteOnboardingStyles } from "./AthleteOnboardingModal.styles";
 
 interface AthleteOnboardingModalProps {
-  email: string;
-  onComplete: (profile: AthleteProfile, selection?: { raceId: string; intent: RaceIntent }) => void;
+  profile: AthleteProfile;
+  onSave: (displayName: string | null, disciplines: Discipline[]) => Promise<void>;
+  onComplete: (selection?: { raceId: string; intent: RaceIntent }) => Promise<void>;
   onDismiss: () => void;
 }
 
-// TODO: Wire onboarding to its API when available.
-async function completeOnboarding(payload: OnboardingPayload): Promise<void> {
-  void payload;
-}
-
-export function AthleteOnboardingModal({ email, onComplete, onDismiss }: AthleteOnboardingModalProps) {
+export function AthleteOnboardingModal({ profile, onSave, onComplete, onDismiss }: AthleteOnboardingModalProps) {
   const styles = useAthleteOnboardingStyles();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const suppressCloseRef = useRef(false);
   const [step, setStep] = useState<1 | 2>(1);
-  const [displayName, setDisplayName] = useState("");
-  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
+  const [displayName, setDisplayName] = useState(profile.displayName ?? "");
+  const [disciplines, setDisciplines] = useState<Discipline[]>(profile.disciplines);
   const [error, setError] = useState("");
   const [completing, setCompleting] = useState(false);
 
@@ -49,16 +45,12 @@ export function AthleteOnboardingModal({ email, onComplete, onDismiss }: Athlete
   };
 
   const finish = async (selection?: { raceId: string; intent: RaceIntent }) => {
-    const payload: OnboardingPayload = {
-      ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
-      disciplines,
-    };
     setCompleting(true);
     setError("");
     try {
-      await completeOnboarding(payload);
+      if (step === 1) await onSave(displayName, disciplines);
+      await onComplete(selection);
       suppressCloseRef.current = true;
-      onComplete({ email, ...payload }, selection);
     } catch (completionError: unknown) {
       setError(completionError instanceof Error ? completionError.message : "We couldn't finish onboarding. Please try again.");
       throw completionError;
@@ -67,14 +59,22 @@ export function AthleteOnboardingModal({ email, onComplete, onDismiss }: Athlete
     }
   };
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (disciplines.length === 0) {
       setError("Choose at least one discipline to continue.");
       return;
     }
+    setCompleting(true);
     setError("");
-    setStep(2);
+    try {
+      await onSave(displayName, disciplines);
+      setStep(2);
+    } catch (saveError: unknown) {
+      setError(saveError instanceof Error ? saveError.message : "We couldn't save your profile. Please try again.");
+    } finally {
+      setCompleting(false);
+    }
   };
 
   return (
@@ -100,7 +100,7 @@ export function AthleteOnboardingModal({ email, onComplete, onDismiss }: Athlete
               <h2 id="onboarding-title">Let’s make it <em>personal.</em></h2>
               <p id="onboarding-description">Tell us what you race.</p>
             </div>
-            <form className={styles.form} onSubmit={submit} noValidate>
+            <form className={styles.form} onSubmit={(event) => { void submit(event); }} noValidate>
               <div className={styles.field}>
                 <label htmlFor="display-name">Display name <span>OPTIONAL</span></label>
                 <input autoFocus id="display-name" name="display-name" type="text" autoComplete="name"
@@ -122,7 +122,8 @@ export function AthleteOnboardingModal({ email, onComplete, onDismiss }: Athlete
               </fieldset>
               {error && <p className={styles.error} role="alert">{error}</p>}
               <div className={styles.actions}>
-                <button className={styles.submit} type="submit" disabled={disciplines.length === 0}>Continue <ArrowRight size={17} /></button>
+                <button className={styles.submit} type="submit" disabled={completing || disciplines.length === 0}>Continue <ArrowRight size={17} /></button>
+                <button className={styles.skipButton} type="button" disabled={completing} onClick={() => { void finish().catch(() => undefined); }}>Skip for now</button>
               </div>
               <p className={styles.footnote}>You can always update these details later.</p>
             </form>

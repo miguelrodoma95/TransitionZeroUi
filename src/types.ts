@@ -1,9 +1,9 @@
 export const DISCIPLINES = [
-  { value: "run", label: "Run — Marathon / Half" },
-  { value: "triathlon", label: "Triathlon / Ironman" },
-  { value: "hyrox", label: "Hyrox" },
-  { value: "cycling", label: "Cycling / Gran Fondo" },
-  { value: "open-water-swim", label: "Open-Water Swim" },
+  { value: "run", label: "Run" },
+  { value: "triathlon", label: "Triathlon" },
+  { value: "hyrox", label: "HYROX" },
+  { value: "cycling", label: "Cycling" },
+  { value: "swim", label: "Open-Water Swim" },
 ] as const;
 
 export type Discipline = (typeof DISCIPLINES)[number]["value"];
@@ -15,13 +15,14 @@ export interface FirstRace {
 }
 
 export interface OnboardingPayload {
-  displayName?: string;
+  displayName: string | null;
   disciplines: Discipline[];
   firstRace?: FirstRace;
 }
 
 export interface AthleteProfile extends OnboardingPayload {
   email: string;
+  onboardingCompleted: boolean;
 }
 
 export type AuthMode = "sign-in" | "sign-up";
