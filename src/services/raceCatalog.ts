@@ -31,3 +31,7 @@ export async function getRaces(discipline: RaceDiscipline | null, query: string,
   if (!Array.isArray(races)) throw new Error("The race catalog response was not a list.");
   return races;
 }
+
+export function getRace(id: string, signal?: AbortSignal): Promise<RaceEvent> {
+  return request<RaceEvent>(`/api/races/${encodeURIComponent(id)}`, { signal }, true);
+}

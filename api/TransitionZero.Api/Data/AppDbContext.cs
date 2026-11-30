@@ -8,6 +8,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public DbSet<RaceEvent> RaceEvents => Set<RaceEvent>();
     public DbSet<UserDiscipline> UserDisciplines => Set<UserDiscipline>();
+    public DbSet<Trip> Trips => Set<Trip>();
+    public DbSet<TrackerEntry> TrackerEntries => Set<TrackerEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -19,6 +21,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(item => item.Discipline).HasMaxLength(32);
             entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<TrackerEntry>(entity =>
+        {
+            entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Race).WithMany().HasForeignKey(item => item.RaceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<Trip>(entity =>
+        {
+            entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Race).WithMany().HasForeignKey(item => item.RaceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.TrackerEntry).WithMany().HasForeignKey(item => item.TrackerEntryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => item.TrackerEntryId).IsUnique()
+                .HasFilter("[TrackerEntryId] IS NOT NULL");
         });
     }
 }

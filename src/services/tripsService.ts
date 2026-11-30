@@ -1,0 +1,33 @@
+import { request } from "./authService";
+
+export interface Trip {
+  id: string;
+  raceId: string | null;
+  trackerEntryId: string | null;
+  status: "planning" | "ballot-pending";
+  name: string;
+  raceName: string;
+  city: string;
+  country: string | null;
+  raceStartDate: string | null;
+  raceEndDate: string | null;
+  arriveDate: string;
+  departDate: string;
+}
+
+type TripSource = { raceId: string } | { trackerEntryId: string } | {
+  manualRace: { name: string; city: string; raceDate: string };
+};
+export type CreateTripRequest = TripSource & { name?: string; arriveDate?: string; departDate?: string };
+
+export function createTrip(input: CreateTripRequest): Promise<Trip> {
+  return request<Trip>("/api/trips", { method: "POST", body: JSON.stringify(input) }, true);
+}
+
+export function getTrip(id: string, signal?: AbortSignal): Promise<Trip> {
+  return request<Trip>(`/api/trips/${encodeURIComponent(id)}`, { signal }, true);
+}
+
+export function getTrips(signal?: AbortSignal): Promise<Trip[]> {
+  return request<Trip[]>("/api/trips", { signal }, true);
+}
