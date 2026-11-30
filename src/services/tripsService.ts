@@ -23,6 +23,7 @@ type TripSource = { raceId: string } | { trackerEntryId: string } | {
   manualRace: { name: string; city: string; raceDate: string };
 };
 export type CreateTripRequest = TripSource & { name?: string; arriveDate?: string; departDate?: string };
+export type UpdateTripRequest = { name?: string; arriveDate?: string; departDate?: string };
 
 export function createTrip(input: CreateTripRequest): Promise<Trip> {
   return request<Trip>("/api/trips", { method: "POST", body: JSON.stringify(input) }, true);
@@ -34,6 +35,14 @@ export function getTrip(id: string, signal?: AbortSignal): Promise<Trip> {
 
 export function getTrips(signal?: AbortSignal): Promise<Trip[]> {
   return request<Trip[]>("/api/trips", { signal }, true);
+}
+
+export function updateTrip(id: string, input: UpdateTripRequest): Promise<Trip> {
+  return request<Trip>(`/api/trips/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }, true);
+}
+
+export function deleteTrip(id: string): Promise<void> {
+  return request<void>(`/api/trips/${encodeURIComponent(id)}`, { method: "DELETE" }, true);
 }
 
 export function recordResult(id: string, result: TripResult | null, finishTime: string | null): Promise<Trip> {

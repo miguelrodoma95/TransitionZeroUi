@@ -230,6 +230,12 @@ race. For any dated race, omitted arrival defaults to one day before the start,
 and omitted departure defaults to two days after the end (or the start for a
 single-day race).
 
+`PATCH /api/trips/{id}` updates any supplied `name`, `arriveDate`, and
+`departDate`. At least one field is required, supplied values cannot be null,
+and the resulting departure must be on or after arrival. `DELETE /api/trips/{id}`
+deletes an owned trip (204), leaving its tracker entry intact so a new trip can
+be created from it. Both endpoints return 404 for missing or unowned trips.
+
 `PATCH /api/trips/{id}/result` records the owner's `result` (`finished`, `dnf`,
 `dns`, or null) and optional `finishTime`. Only a finished result can have a
 time, in `H:MM:SS` or `MM:SS` format; null clears both fields. My Trips splits
