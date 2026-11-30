@@ -25,4 +25,23 @@ export const useAppStyles = makeStyles({
   root: {
     minHeight: "100vh",
   },
+  racePage: {
+    minHeight: "100vh",
+    backgroundColor: "#f8f6f1",
+  },
+  tripStub: {
+    maxWidth: "1080px",
+    margin: "0 auto",
+    padding: "56px 24px",
+    color: "#0f2338",
+    "& button": {
+      minHeight: "44px",
+      padding: "0 16px",
+      border: "1px solid #132c46",
+      borderRadius: "6px",
+      backgroundColor: "#fff",
+      color: "#132c46",
+      cursor: "pointer",
+    },
+  },
 });

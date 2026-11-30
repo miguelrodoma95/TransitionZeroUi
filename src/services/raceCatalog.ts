@@ -1,0 +1,32 @@
+import { request } from "./authService";
+
+export type RaceDiscipline = "run" | "triathlon" | "hyrox" | "cycling" | "swim";
+export type RaceEntryType = "open" | "ballot" | "qualifying-time" | "qualification-only";
+
+export interface RaceEvent {
+  id: string;
+  name: string;
+  discipline: RaceDiscipline;
+  series: string | null;
+  city: string;
+  country: string;
+  distanceLabel: string;
+  entryType: RaceEntryType;
+  nextDate: string | null;
+  nextEndDate: string | null;
+  typicalMonth: number;
+  entryOpensAt: string | null;
+  entryClosesAt: string | null;
+  officialUrl: string | null;
+  featuredRank: number | null;
+}
+
+export async function getRaces(discipline: RaceDiscipline | null, query: string, signal: AbortSignal): Promise<RaceEvent[]> {
+  const params = new URLSearchParams();
+  if (discipline) params.set("discipline", discipline);
+  if (query) params.set("q", query);
+  const suffix = params.toString();
+  const races = await request<RaceEvent[]>(`/api/races${suffix ? `?${suffix}` : ""}`, { signal }, true);
+  if (!Array.isArray(races)) throw new Error("The race catalog response was not a list.");
+  return races;
+}
