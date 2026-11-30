@@ -346,6 +346,9 @@ namespace TransitionZero.Api.Data.Migrations
                     b.Property<DateOnly>("DepartDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("FinishTime")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -362,6 +365,9 @@ namespace TransitionZero.Api.Data.Migrations
 
                     b.Property<DateOnly?>("RaceStartDate")
                         .HasColumnType("date");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Status")
                         .IsRequired()

@@ -36,6 +36,7 @@ try
     Check((await client.GetAsync("/api/races")).StatusCode == HttpStatusCode.Unauthorized, "authorization");
     Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "profile authorization");
     Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "hyrox-chicago" })).StatusCode == HttpStatusCode.Unauthorized, "trip authorization");
+    Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.Unauthorized, "result authorization");
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
     Check(all.Length == 74, "total count");
@@ -136,13 +137,45 @@ try
             var trip = await response.Content.ReadFromJsonAsync<JsonElement>();
             var tripId = trip.GetProperty("id").GetGuid();
             string[] tripFields = ["id", "raceId", "trackerEntryId", "status", "name", "raceName", "city",
-                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate"];
+                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime"];
             Check(trip.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()), "trip response shape");
             Check(trip.GetProperty("status").GetString() == "planning" &&
                 trip.GetProperty("name").GetString() == "HYROX Chicago — Chicago" &&
                 trip.GetProperty("raceStartDate").GetString() == "2027-02-11" &&
                 trip.GetProperty("arriveDate").GetString() == "2027-02-10" &&
                 trip.GetProperty("departDate").GetString() == "2027-02-13", "Chicago defaults");
+            Check(trip.GetProperty("result").ValueKind == JsonValueKind.Null &&
+                trip.GetProperty("finishTime").ValueKind == JsonValueKind.Null, "new trip result defaults");
+            var finished = await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "finished", finishTime = " 3:41:07 " });
+            var finishedTrip = await finished.Content.ReadFromJsonAsync<JsonElement>();
+            Check(finished.StatusCode == HttpStatusCode.OK && finishedTrip.GetProperty("result").GetString() == "finished" &&
+                finishedTrip.GetProperty("finishTime").GetString() == "3:41:07" &&
+                finishedTrip.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()), "finished result and DTO");
+            var persisted = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}");
+            Check(persisted.GetProperty("result").GetString() == "finished" && persisted.GetProperty("finishTime").GetString() == "3:41:07" &&
+                persisted.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()), "result persisted in GET");
+            foreach (var invalid in new (string result, string? finishTime)[]
+            {
+                ("dnf", "3:41:07"),
+                ("dns", ""),
+                ("completed", null),
+                ("finished", "3:99:07"),
+                ("finished", "58:60"),
+                ("finished", "5:12"),
+                ("finished", "")
+            })
+                Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { invalid.result, invalid.finishTime })).StatusCode == HttpStatusCode.BadRequest, "invalid result or finish time");
+            var minutes = await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "finished", finishTime = "58:12" });
+            Check(minutes.StatusCode == HttpStatusCode.OK && (await minutes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("finishTime").GetString() == "58:12", "minute finish time");
+            var dnf = await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dnf", finishTime = (string?)null });
+            var dnfTrip = await dnf.Content.ReadFromJsonAsync<JsonElement>();
+            Check(dnf.StatusCode == HttpStatusCode.OK && dnfTrip.GetProperty("result").GetString() == "dnf" &&
+                dnfTrip.GetProperty("finishTime").ValueKind == JsonValueKind.Null, "dnf clears previous time");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dns", finishTime = (string?)null })).StatusCode == HttpStatusCode.OK, "dns result");
+            var cleared = await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = (string?)null, finishTime = "3:41:07" });
+            var clearedTrip = await cleared.Content.ReadFromJsonAsync<JsonElement>();
+            Check(cleared.StatusCode == HttpStatusCode.OK && clearedTrip.GetProperty("result").ValueKind == JsonValueKind.Null &&
+                clearedTrip.GetProperty("finishTime").ValueKind == JsonValueKind.Null, "clear result and time");
             db.ChangeTracker.Clear();
             var row = await db.Trips.SingleAsync(t => t.Id == tripId);
             Check(row.UserId == id && row.RaceId == chicago.Id && row.Name == "HYROX Chicago — Chicago" &&
@@ -214,6 +247,7 @@ try
             client.DefaultRequestHeaders.Remove("X-Test-User");
             client.DefaultRequestHeaders.Add("X-Test-User", otherId);
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.NotFound, "other user's trip result");
             Check((await GetArray("/api/trips")).Length == 0, "list isolation");
             Console.WriteLine("Passed: trip auth, Chicago and Great North Swim defaults, London tracker defaults, custom dates, row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, ordering, validation, GET isolation.");
         }

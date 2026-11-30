@@ -229,3 +229,9 @@ The trip list sorts by race start date, falling back to arrival for an undated
 race. For any dated race, omitted arrival defaults to one day before the start,
 and omitted departure defaults to two days after the end (or the start for a
 single-day race).
+
+`PATCH /api/trips/{id}/result` records the owner's `result` (`finished`, `dnf`,
+`dns`, or null) and optional `finishTime`. Only a finished result can have a
+time, in `H:MM:SS` or `MM:SS` format; null clears both fields. My Trips splits
+trips by their race start date (or arrival when unannounced), using the browser's
+local date. Past trips appear in Race History, where results can be recorded.

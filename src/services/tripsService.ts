@@ -1,5 +1,7 @@
 import { request } from "./authService";
 
+export type TripResult = "finished" | "dnf" | "dns";
+
 export interface Trip {
   id: string;
   raceId: string | null;
@@ -13,6 +15,8 @@ export interface Trip {
   raceEndDate: string | null;
   arriveDate: string;
   departDate: string;
+  result: TripResult | null;
+  finishTime: string | null;
 }
 
 type TripSource = { raceId: string } | { trackerEntryId: string } | {
@@ -30,4 +34,10 @@ export function getTrip(id: string, signal?: AbortSignal): Promise<Trip> {
 
 export function getTrips(signal?: AbortSignal): Promise<Trip[]> {
   return request<Trip[]>("/api/trips", { signal }, true);
+}
+
+export function recordResult(id: string, result: TripResult | null, finishTime: string | null): Promise<Trip> {
+  return request<Trip>(`/api/trips/${encodeURIComponent(id)}/result`, {
+    method: "PATCH", body: JSON.stringify({ result, finishTime }),
+  }, true);
 }

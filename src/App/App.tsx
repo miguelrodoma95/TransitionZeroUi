@@ -8,6 +8,7 @@ import { ConfirmEmailPage } from "../components/ConfirmEmail/ConfirmEmailPage";
 import { RacePicker } from "../components/RacePicker/RacePicker";
 import { CreateTrip } from "../components/Trip/CreateTrip";
 import { TripLanding } from "../components/Trip/TripLanding";
+import { MyTrips } from "../components/Trip/MyTrips";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
 import { getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
@@ -106,6 +107,12 @@ export default function App() {
                 }
               }} />
             </main>
+          ) : <Navigate to="/sign-in" replace />}
+        />
+        <Route
+          path="/trips"
+          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
+            <MyTrips />
           ) : <Navigate to="/sign-in" replace />}
         />
         <Route
