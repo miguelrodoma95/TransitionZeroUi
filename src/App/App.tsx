@@ -6,6 +6,8 @@ import { AthleteOnboardingModal } from "../components/AthleteOnboardingModal/Ath
 import { Dashboard } from "../components/Dashboard/Dashboard";
 import { ConfirmEmailPage } from "../components/ConfirmEmail/ConfirmEmailPage";
 import { RacePicker } from "../components/RacePicker/RacePicker";
+import { CreateTrip } from "../components/Trip/CreateTrip";
+import { TripLanding } from "../components/Trip/TripLanding";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
 import { getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
@@ -46,7 +48,6 @@ export default function App() {
     const saved = await completeOnboarding();
     setProfile(saved);
     if (selection?.intent === "plan") {
-      // TODO: Replace the trip-planning stub when trip creation is available.
       navigate(`/trips/new?raceId=${encodeURIComponent(selection.raceId)}`);
     } else {
       // TODO: Persist tracked race selections when the tracker is available.
@@ -98,7 +99,6 @@ export default function App() {
             <main className={styles.racePage}>
               <RacePicker variant="dashboard" onSelect={async (raceId, intent) => {
                 if (intent === "plan") {
-                  // TODO: Replace the trip-planning stub when trip creation is available.
                   navigate(`/trips/new?raceId=${encodeURIComponent(raceId)}`);
                 } else {
                   // TODO: Persist the tracked race when the tracker is available.
@@ -111,11 +111,13 @@ export default function App() {
         <Route
           path="/trips/new"
           element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
-            <main className={styles.tripStub}>
-              <h1>Trip planning is coming soon.</h1>
-              <p>Your selected race will be used when trip creation is available.</p>
-              <button type="button" onClick={() => navigate("/races")}>Back to races</button>
-            </main>
+            <CreateTrip />
+          ) : <Navigate to="/sign-in" replace />}
+        />
+        <Route
+          path="/trips/:id"
+          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
+            <TripLanding />
           ) : <Navigate to="/sign-in" replace />}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
