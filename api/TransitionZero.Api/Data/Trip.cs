@@ -15,6 +15,8 @@ public sealed class Trip
     public DateOnly? RaceEndDate { get; set; }
     public DateOnly ArriveDate { get; set; }
     public DateOnly DepartDate { get; set; }
+    public string? Result { get; set; }
+    public string? FinishTime { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public ApplicationUser User { get; set; } = null!;
     public RaceEvent? Race { get; set; }

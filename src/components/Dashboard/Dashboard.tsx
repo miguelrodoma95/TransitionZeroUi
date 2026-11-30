@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowRight, Bike, CalendarDays, CircleHelp, Compass, Footprints, LogOut, MapPin, Menu, Plus, Settings2, Sparkles, Waves } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { mergeClasses } from "@fluentui/react-components";
 import type { AthleteProfile } from "../../types";
 import { DISCIPLINES } from "../../types";
@@ -40,7 +41,7 @@ function ExistingDashboard({ profile, onSignOut, onPlanRace }: DashboardProps) {
         <p className={styles.sidebarLabel}>WORKSPACE</p>
         <nav className={styles.sideNav} aria-label="Main navigation">
           <a href="/dashboard" className={mergeClasses(styles.sideNavItem, styles.sideNavItemActive)}><span className={mergeClasses(styles.navSymbol, styles.navSymbolActive)}><Compass size={17} /></span> Overview <span className={styles.navActiveDot} /></a>
-          <button type="button" className={styles.sideNavItem} disabled><span className={styles.navSymbol}><MapPin size={17} /></span> My trips <span className={styles.navComing}>SOON</span></button>
+          <Link to="/trips" className={styles.sideNavItem}><span className={styles.navSymbol}><MapPin size={17} /></span> My trips</Link>
           <button type="button" className={styles.sideNavItem} disabled><span className={styles.navSymbol}><CalendarDays size={17} /></span> Race calendar <span className={styles.navComing}>SOON</span></button>
         </nav>
         <div className={styles.sidebarSpacer} />
