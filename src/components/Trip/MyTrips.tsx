@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { mergeClasses } from "@fluentui/react-components";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Brand } from "../Brand/Brand";
 import { getAuthErrorMessage } from "../../services/authService";
 import { formatRaceDate } from "../../services/raceDates";
 import { getTrips } from "../../services/tripsService";
@@ -38,7 +37,6 @@ export function MyTrips() {
   const selectTab = (nextPast: boolean) => setParams(nextPast ? { tab: "past" } : {});
 
   return <div className={styles.page}>
-    <header className={styles.top}><Brand slate /></header>
     <main className={styles.content}>
       <Link to="/dashboard" className={styles.back}><ArrowLeft size={15} /> Back to overview</Link>
       <p className={styles.eyebrow}>YOUR RACE TRAVEL</p>
