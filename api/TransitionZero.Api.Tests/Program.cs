@@ -172,6 +172,7 @@ try
             Check(dnf.StatusCode == HttpStatusCode.OK && dnfTrip.GetProperty("result").GetString() == "dnf" &&
                 dnfTrip.GetProperty("finishTime").ValueKind == JsonValueKind.Null, "dnf clears previous time");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dns", finishTime = (string?)null })).StatusCode == HttpStatusCode.OK, "dns result");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "finished", finishTime = "3:41:07" })).StatusCode == HttpStatusCode.OK, "set finish time before clearing");
             var cleared = await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = (string?)null, finishTime = "3:41:07" });
             var clearedTrip = await cleared.Content.ReadFromJsonAsync<JsonElement>();
             Check(cleared.StatusCode == HttpStatusCode.OK && clearedTrip.GetProperty("result").ValueKind == JsonValueKind.Null &&
@@ -235,7 +236,8 @@ try
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, name = "  " })).StatusCode == HttpStatusCode.BadRequest, "blank name");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.BadRequest, "multiple sources");
             var listed = await GetArray("/api/trips");
-            Check(listed.Length == 9 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty), "list trips");
+            Check(listed.Length == 9 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty &&
+                x.EnumerateObject().Select(field => field.Name).Order().SequenceEqual(tripFields.Order())), "list trips and response shape");
             var sortKeys = listed.Select(x => x.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null
                 ? x.GetProperty("arriveDate").GetString()
                 : x.GetProperty("raceStartDate").GetString()).ToArray();
