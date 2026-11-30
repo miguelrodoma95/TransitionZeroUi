@@ -1,6 +1,7 @@
 import { request } from "./authService";
+import type { Discipline } from "../types";
 
-export type RaceDiscipline = "run" | "triathlon" | "hyrox" | "cycling" | "swim";
+export type RaceDiscipline = Discipline;
 export type RaceEntryType = "open" | "ballot" | "qualifying-time" | "qualification-only";
 
 export interface RaceEvent {

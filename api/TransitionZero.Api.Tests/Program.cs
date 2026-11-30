@@ -34,6 +34,7 @@ try
     var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
     using var client = new HttpClient { BaseAddress = new Uri(address) };
     Check((await client.GetAsync("/api/races")).StatusCode == HttpStatusCode.Unauthorized, "authorization");
+    Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "profile authorization");
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
     Check(all.Length == 74, "total count");
@@ -99,10 +100,67 @@ try
         {
         }
     }
+    await TestProfile();
     Console.WriteLine("Passed: authorization, 74 total, 14 run, 10 featured, 3 London, combined filters, contract, dates, 404, 400.");
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
+
+    async Task TestProfile()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var id = Guid.NewGuid().ToString();
+        var otherId = Guid.NewGuid().ToString();
+        var user = new ApplicationUser { Id = id, Email = $"{id}@example.invalid", UserName = id };
+        var other = new ApplicationUser { Id = otherId, Email = $"{otherId}@example.invalid", UserName = otherId };
+        db.Users.AddRange(user, other);
+        await db.SaveChangesAsync();
+        try
+        {
+            client.DefaultRequestHeaders.Add("X-Test-User", id);
+            var fresh = await client.GetFromJsonAsync<JsonElement>("/api/profile");
+            Check(!fresh.GetProperty("onboardingCompleted").GetBoolean() &&
+                fresh.GetProperty("displayName").ValueKind == JsonValueKind.Null &&
+                fresh.GetProperty("disciplines").GetArrayLength() == 0, "fresh profile");
+            var put = await client.PutAsJsonAsync("/api/profile", new { displayName = "  Athlete  ", disciplines = new[] { "run", "swim" } });
+            Check(put.IsSuccessStatusCode, "save profile");
+            var saved = await put.Content.ReadFromJsonAsync<JsonElement>();
+            Check(saved.GetProperty("displayName").GetString() == "Athlete" &&
+                saved.GetProperty("disciplines").EnumerateArray().Select(x => x.GetString()).SequenceEqual(new[] { "run", "swim" }),
+                "saved profile values");
+            Check((await client.PutAsJsonAsync("/api/profile", new { displayName = "wrong", disciplines = new[] { "open-water-swim" } })).StatusCode == HttpStatusCode.BadRequest,
+                "invalid profile discipline");
+            var complete = await client.PostAsync("/api/profile/complete-onboarding", null);
+            Check(complete.IsSuccessStatusCode && (await complete.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("onboardingCompleted").GetBoolean(),
+                "complete onboarding");
+            db.ChangeTracker.Clear();
+            var timestamp = (await db.Users.FindAsync(id))!.OnboardingCompletedAt;
+            await client.PostAsync("/api/profile/complete-onboarding", null);
+            db.ChangeTracker.Clear();
+            Check((await db.Users.FindAsync(id))!.OnboardingCompletedAt == timestamp && timestamp is not null,
+                "completion is idempotent");
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", otherId);
+            var isolated = await client.GetFromJsonAsync<JsonElement>("/api/profile");
+            Check(isolated.GetProperty("disciplines").GetArrayLength() == 0 && !isolated.GetProperty("onboardingCompleted").GetBoolean(), "user isolation");
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", id);
+            Check((await client.PutAsJsonAsync("/api/profile", new { displayName = " ", disciplines = new[] { "cycling", "swim" } })).IsSuccessStatusCode, "replace profile");
+            var replaced = await client.GetFromJsonAsync<JsonElement>("/api/profile");
+            Check(replaced.GetProperty("displayName").ValueKind == JsonValueKind.Null &&
+                replaced.GetProperty("disciplines").EnumerateArray().Select(x => x.GetString()).SequenceEqual(new[] { "cycling", "swim" }),
+                "replacement and blank name");
+            Console.WriteLine("Passed: profile authorization, save, validation, completion, idempotence, isolation, replacement.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            db.ChangeTracker.Clear();
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == id || u.Id == otherId).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
 }
 finally
 {
@@ -121,7 +179,8 @@ public sealed class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> option
     {
         if (Request.Headers["X-Test-Auth"] != "yes")
             return Task.FromResult(AuthenticateResult.NoResult());
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "integration-test")], Scheme.Name);
+        var userId = Request.Headers["X-Test-User"].FirstOrDefault() ?? "integration-test";
+        var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId)], Scheme.Name);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
     }
 }
