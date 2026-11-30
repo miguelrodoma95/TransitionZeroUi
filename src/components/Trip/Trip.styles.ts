@@ -43,4 +43,10 @@ export const useTripStyles = makeStyles({
   stripLabel: { display: "block", color: "#7b8995", textTransform: "uppercase", letterSpacing: ".1em", fontSize: "10px", fontWeight: 700, marginBottom: "8px" },
   planning: { backgroundColor: "#e8edf1", color: "#132c46" },
   pending: { backgroundColor: "#f7ecd4", color: "#8a5a12" },
+  detailHeading: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px" },
+  detailStatus: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "16px" },
+  banner: { margin: "24px 0 0", padding: "14px 18px", backgroundColor: "#f7ecd4", color: "#755018", borderRadius: "6px", fontSize: "13px", lineHeight: 1.5 },
+  editForm: { marginTop: "24px" },
+  deleteArea: { marginTop: "48px", color: "#69798a", fontSize: "13px" },
+  deleteLink: { border: 0, background: "none", padding: 0, color: "#875354", cursor: "pointer", fontSize: "13px", textDecoration: "underline", textUnderlineOffset: "3px", "&:disabled": { opacity: 0.6, cursor: "wait" } },
 });

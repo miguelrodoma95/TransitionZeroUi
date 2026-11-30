@@ -1,21 +1,35 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { mergeClasses } from "@fluentui/react-components";
 import { ArrowLeft } from "lucide-react";
 import { Brand } from "../Brand/Brand";
-import { getTrip } from "../../services/tripsService";
+import { deleteTrip, getTrip, updateTrip } from "../../services/tripsService";
 import type { Trip } from "../../services/tripsService";
 import { formatRaceDate } from "../../services/raceDates";
 import { getAuthErrorMessage } from "../../services/authService";
 import { useTripStyles } from "./Trip.styles";
+import { localToday } from "./tripDates";
+import { TripResultPrompt } from "./TripResultPrompt";
 
 export function TripLanding() {
   const styles = useTripStyles();
+  const navigate = useNavigate();
   const { id = "" } = useParams();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [arrive, setArrive] = useState("");
+  const [depart, setDepart] = useState("");
+  const [editError, setEditError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const busy = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -28,6 +42,35 @@ export function TripLanding() {
     return () => controller.abort();
   }, [id, retry]);
 
+  const startEditing = () => {
+    if (!trip) return;
+    setName(trip.name); setArrive(trip.arriveDate); setDepart(trip.departDate);
+    setEditError(""); setEditing(true);
+  };
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!trip || busy.current) return;
+    busy.current = true; setSaving(true); setEditError("");
+    try {
+      const updated = await updateTrip(trip.id, { name, arriveDate: arrive, departDate: depart });
+      setTrip((current) => current && current.id === updated.id
+        ? { ...current, name: updated.name, arriveDate: updated.arriveDate, departDate: updated.departDate } : current);
+      setEditing(false);
+    } catch (failure: unknown) {
+      setEditError(getAuthErrorMessage(failure));
+    } finally { busy.current = false; setSaving(false); }
+  };
+  const remove = async () => {
+    if (!trip || busy.current) return;
+    busy.current = true; setDeleting(true); setDeleteError("");
+    try {
+      await deleteTrip(trip.id);
+      navigate("/trips");
+    } catch (failure: unknown) {
+      setDeleteError(getAuthErrorMessage(failure));
+    } finally { busy.current = false; setDeleting(false); }
+  };
+
   const raceDate = trip?.raceStartDate ? formatRaceDate(trip.raceStartDate, trip.raceEndDate) : "Date to be confirmed";
   return <div className={styles.page}>
     <header className={styles.top}><Brand slate /></header>
@@ -36,9 +79,30 @@ export function TripLanding() {
       {loading ? <p role="status">Loading your trip...</p> : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
         : trip && <>
           <p className={styles.eyebrow}>YOUR TRIP</p>
-          <h1 className={styles.title}>{trip.name}</h1>
+          <div className={styles.detailHeading}>
+            <h1 className={styles.title}>{trip.name}</h1>
+            {!editing && <button className={styles.link} type="button" onClick={startEditing}>Edit</button>}
+          </div>
           <p className={styles.subtitle}>{trip.raceName} · {trip.city} · {raceDate}</p>
-          <span className={mergeClasses(styles.pill, trip.status === "ballot-pending" ? styles.pending : styles.planning)}>{trip.status === "ballot-pending" ? "Ballot pending" : "Planning"}</span>
+          <div className={styles.detailStatus}>
+            <span className={mergeClasses(styles.pill, trip.status === "ballot-pending" ? styles.pending : styles.planning)}>{trip.status === "ballot-pending" ? "Ballot pending" : "Planning"}</span>
+            {(trip.raceStartDate ?? trip.arriveDate) < localToday() && <TripResultPrompt trip={trip} onSaved={(updated) => setTrip((current) => current && current.id === updated.id ? { ...current, result: updated.result, finishTime: updated.finishTime } : current)} />}
+          </div>
+          {trip.status === "ballot-pending" && <p className={styles.banner}>Entry pending — you're in the {trip.raceName} ballot. Entry status lives in the Tracker.</p>}
+          {editing && <form className={mergeClasses(styles.panel, styles.editForm)} onSubmit={(event) => { void save(event); }}>
+            <div className={styles.fields}>
+              <div className={styles.field}><label htmlFor="edit-trip-name">Trip name</label><input id="edit-trip-name" required value={name} onChange={(event) => setName(event.target.value)} /></div>
+              <div className={styles.dateFields}>
+                <div className={styles.field}><label htmlFor="edit-arrive">Arrive</label><input id="edit-arrive" type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></div>
+                <div className={styles.field}><label htmlFor="edit-depart">Depart</label><input id="edit-depart" type="date" required value={depart} onChange={(event) => setDepart(event.target.value)} /></div>
+              </div>
+              {editError && <p className={styles.error} role="alert">{editError}</p>}
+              <div className={styles.actions}>
+                <button className={styles.button} type="submit" disabled={saving}>{saving ? "Saving..." : "Save"}</button>
+                <button className={styles.link} type="button" disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
+              </div>
+            </div>
+          </form>}
           <section className={mergeClasses(styles.panel, styles.keyDates)} aria-labelledby="key-dates-title">
             <div className={styles.sectionHeader}><h2 id="key-dates-title">Key Dates</h2></div>
             <div className={styles.strip}>
@@ -47,6 +111,16 @@ export function TripLanding() {
               <div><span className={styles.stripLabel}>Depart</span><strong>{formatRaceDate(trip.departDate, null)}</strong></div>
             </div>
           </section>
+          <div className={styles.deleteArea}>
+            {confirmingDelete ? <>
+              <p>Delete this trip? This can't be undone.{trip.status === "ballot-pending" && " Your tracker entry is kept."}</p>
+              <div className={styles.actions}>
+                <button className={styles.deleteLink} type="button" disabled={deleting || saving} onClick={() => { void remove(); }}>{deleting ? "Deleting..." : "Delete trip"}</button>
+                <button className={styles.link} type="button" disabled={deleting} onClick={() => { setConfirmingDelete(false); setDeleteError(""); }}>Cancel</button>
+              </div>
+              {deleteError && <p className={styles.error} role="alert">{deleteError}</p>}
+            </> : <button className={styles.deleteLink} type="button" onClick={() => setConfirmingDelete(true)}>Delete trip</button>}
+          </div>
         </>}
     </main>
   </div>;
