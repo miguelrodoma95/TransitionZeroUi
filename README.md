@@ -226,6 +226,6 @@ Race start and end dates are nullable by design. A month-only catalog race has
 no announced start date, so the trip's `raceStartDate` remains null and both
 arrival and departure are required. Travel dates never establish the race date.
 The trip list sorts by race start date, falling back to arrival for an undated
-race. For dated single-day races, omitted dates default to one day before and
-two days after the race. For multi-day races, they default to the start and end
-dates.
+race. For any dated race, omitted arrival defaults to one day before the start,
+and omitted departure defaults to two days after the end (or the start for a
+single-day race).

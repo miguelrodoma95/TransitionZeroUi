@@ -149,6 +149,23 @@ try
                 row.RaceName == "HYROX Chicago" && row.City == "Chicago" &&
                 row.RaceStartDate == new DateOnly(2027, 2, 11) && row.ArriveDate == new DateOnly(2027, 2, 10) &&
                 row.DepartDate == new DateOnly(2027, 2, 13) && row.Status == "planning", "Chicago row snapshot");
+            var swim = await client.PostAsJsonAsync("/api/trips", new { raceId = "swim-great-north-swim" });
+            var swimTrip = await swim.Content.ReadFromJsonAsync<JsonElement>();
+            Check(swim.StatusCode == HttpStatusCode.Created &&
+                swimTrip.GetProperty("arriveDate").GetString() == "2027-06-10" &&
+                swimTrip.GetProperty("departDate").GetString() == "2027-06-15", "Great North Swim defaults");
+            var customArrival = await client.PostAsJsonAsync("/api/trips",
+                new { raceId = "swim-great-north-swim", arriveDate = "2027-06-09" });
+            var customArrivalTrip = await customArrival.Content.ReadFromJsonAsync<JsonElement>();
+            Check(customArrival.StatusCode == HttpStatusCode.Created &&
+                customArrivalTrip.GetProperty("arriveDate").GetString() == "2027-06-09" &&
+                customArrivalTrip.GetProperty("departDate").GetString() == "2027-06-15", "multi-day custom arrival");
+            var customDeparture = await client.PostAsJsonAsync("/api/trips",
+                new { raceId = "swim-great-north-swim", departDate = "2027-06-16" });
+            var customDepartureTrip = await customDeparture.Content.ReadFromJsonAsync<JsonElement>();
+            Check(customDeparture.StatusCode == HttpStatusCode.Created &&
+                customDepartureTrip.GetProperty("arriveDate").GetString() == "2027-06-10" &&
+                customDepartureTrip.GetProperty("departDate").GetString() == "2027-06-16", "multi-day custom departure");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "run-london-marathon" })).StatusCode == HttpStatusCode.BadRequest, "ballot blocked");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "unknown" })).StatusCode == HttpStatusCode.NotFound, "unknown race");
             var tracked = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = entered.Id });
@@ -166,8 +183,8 @@ try
             var confirmed = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = gotIn.Id });
             var confirmedTrip = await confirmed.Content.ReadFromJsonAsync<JsonElement>();
             Check(confirmed.StatusCode == HttpStatusCode.Created && confirmedTrip.GetProperty("status").GetString() == "planning" &&
-                confirmedTrip.GetProperty("arriveDate").GetString() == "2027-04-24" &&
-                confirmedTrip.GetProperty("departDate").GetString() == "2027-04-25", "confirmed tracker multi-day defaults");
+                confirmedTrip.GetProperty("arriveDate").GetString() == "2027-04-23" &&
+                confirmedTrip.GetProperty("departDate").GetString() == "2027-04-27", "confirmed tracker multi-day defaults");
             var manual = await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "  Local race ", city = "  Seattle ", raceDate = "2028-05-01" } });
             var manualTrip = await manual.Content.ReadFromJsonAsync<JsonElement>();
             Check(manual.StatusCode == HttpStatusCode.Created && manualTrip.GetProperty("status").GetString() == "planning" &&
@@ -185,7 +202,7 @@ try
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, name = "  " })).StatusCode == HttpStatusCode.BadRequest, "blank name");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.BadRequest, "multiple sources");
             var listed = await GetArray("/api/trips");
-            Check(listed.Length == 6 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty), "list trips");
+            Check(listed.Length == 9 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty), "list trips");
             var sortKeys = listed.Select(x => x.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null
                 ? x.GetProperty("arriveDate").GetString()
                 : x.GetProperty("raceStartDate").GetString()).ToArray();
@@ -198,7 +215,7 @@ try
             client.DefaultRequestHeaders.Add("X-Test-User", otherId);
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip");
             Check((await GetArray("/api/trips")).Length == 0, "list isolation");
-            Console.WriteLine("Passed: trip auth, Chicago defaults and row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, ordering, validation, GET isolation.");
+            Console.WriteLine("Passed: trip auth, Chicago and Great North Swim defaults, London tracker defaults, custom dates, row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, ordering, validation, GET isolation.");
         }
         finally
         {
