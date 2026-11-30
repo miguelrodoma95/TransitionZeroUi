@@ -144,7 +144,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     );
   };
 
-  const visible = resultsMode ? results : initial ?? [];
+  const visible = resultsMode ? [...results].sort((a, b) => a.name.localeCompare(b.name)) : initial ?? [];
   const popular = (initial ?? []).filter((race) => race.featuredRank !== null)
     .sort((a, b) => a.featuredRank! - b.featuredRank!);
   const all = [...(initial ?? [])].sort((a, b) => a.name.localeCompare(b.name));
