@@ -58,8 +58,8 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         DateOnly departDate;
         try
         {
-            arriveDate = request.ArriveDate ?? (raceEndDate.HasValue ? raceStartDate!.Value : raceStartDate!.Value.AddDays(-1));
-            departDate = request.DepartDate ?? (raceEndDate ?? raceStartDate!.Value.AddDays(2));
+            arriveDate = request.ArriveDate ?? raceStartDate!.Value.AddDays(-1);
+            departDate = request.DepartDate ?? (raceEndDate ?? raceStartDate!.Value).AddDays(2);
         }
         catch (ArgumentOutOfRangeException)
         {
