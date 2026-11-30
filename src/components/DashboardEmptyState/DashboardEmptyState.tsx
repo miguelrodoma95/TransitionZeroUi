@@ -10,6 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
+import { Link } from "react-router-dom";
 import type { AthleteProfile, Discipline } from "../../types";
 import { DISCIPLINES } from "../../types";
 import { Brand } from "../Brand/Brand";
@@ -66,6 +67,7 @@ export function DashboardEmptyState({ profile, onSignOut, onPlanRace }: Dashboar
           <a href="/dashboard" aria-current="page" className={mergeClasses(styles.sideNavItem, styles.sideNavItemActive)}>
             <Compass size={17} aria-hidden="true" />Overview
           </a>
+          <Link to="/trips" className={styles.sideNavItem}><MapPin size={17} aria-hidden="true" />My trips</Link>
         </nav>
         <div className={styles.sidebarSpacer} />
         <a className={styles.sideNavItem} href="mailto:hello@transitionzero.app">

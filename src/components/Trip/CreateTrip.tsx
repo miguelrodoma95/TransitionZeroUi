@@ -9,12 +9,14 @@ import { formatRaceDate, raceMonths, shiftDate } from "../../services/raceDates"
 import { createTrip } from "../../services/tripsService";
 import { getAuthErrorMessage } from "../../services/authService";
 import { useTripStyles } from "./Trip.styles";
+import { localToday } from "./tripDates";
 
 export function CreateTrip() {
   const styles = useTripStyles();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const raceId = params.get("raceId");
+  const pastRace = params.get("past") === "1";
   const [manual, setManual] = useState(!raceId);
   const [race, setRace] = useState<RaceEvent | null>(null);
   const [loading, setLoading] = useState(Boolean(raceId));
@@ -65,6 +67,7 @@ export function CreateTrip() {
     if (busy.current) return;
     if (!name.trim()) { setError("Enter a trip name."); return; }
     if (manual && (!raceName.trim() || !city.trim() || !raceDate)) { setError("Enter the race name, race date and city."); return; }
+    if (pastRace && raceDate >= localToday()) { setError("Enter a race date before today."); return; }
     if (depart < arrive) { setError("Depart date must be on or after the arrive date."); return; }
     if (!manual && (!race || race.entryType !== "open" || race.id !== raceId)) return;
     busy.current = true;
@@ -74,7 +77,7 @@ export function CreateTrip() {
         ? { manualRace: { name: raceName.trim(), city: city.trim(), raceDate } }
         : { raceId: race!.id };
       const trip = await createTrip({ ...source, name: name.trim(), arriveDate: arrive, departDate: depart });
-      navigate(`/trips/${encodeURIComponent(trip.id)}`);
+      navigate(pastRace ? "/trips?tab=past" : `/trips/${encodeURIComponent(trip.id)}`);
     } catch (failure: unknown) {
       setError(getAuthErrorMessage(failure));
     } finally { busy.current = false; setSubmitting(false); }
@@ -83,7 +86,7 @@ export function CreateTrip() {
   return <div className={styles.page}>
     <header className={styles.top}><Brand slate /></header>
     <main className={styles.content}>
-      <Link to="/races" className={styles.back}><ArrowLeft size={15} /> Back to races</Link>
+      <Link to={pastRace ? "/trips?tab=past" : "/races"} className={styles.back}><ArrowLeft size={15} /> {pastRace ? "Back to race history" : "Back to races"}</Link>
       <p className={styles.createEyebrow}>CREATE TRIP</p>
       <h1 className={styles.createTitle}>Build the weekend around <em>it.</em></h1>
       <div className={styles.layout}>
@@ -93,10 +96,10 @@ export function CreateTrip() {
             : !manual && race && race.entryType !== "open" ? <div className={styles.panel}><h2>This race is tracked, not planned.</h2><p className={styles.note}>Choose “Track it” in the race picker to follow this race.</p><p><Link className={styles.link} to="/races">Back to races</Link></p></div>
             : <form onSubmit={(event) => { void submit(event); }}>
               {manual ? <div className={styles.manualFields}>
-                <div className={styles.sectionHeader}><h2>Your race</h2><Link to="/races" className={styles.link}>Change race</Link></div>
+                <div className={styles.sectionHeader}><h2>Your race</h2>{!pastRace && <Link to="/races" className={styles.link}>Change race</Link>}</div>
                 <div className={styles.fields}>
                   <div className={styles.field}><label htmlFor="manual-race">Race name</label><input id="manual-race" required value={raceName} onChange={(event) => { setRaceName(event.target.value); updateManualName(event.target.value, city); }} /></div>
-                  <div className={styles.field}><label htmlFor="race-date">Race date</label><input id="race-date" type="date" required value={raceDate} onChange={(event) => { const date = event.target.value; setRaceDate(date); if (!arriveEdited) setArrive(shiftDate(date, -1)); if (!departEdited) setDepart(shiftDate(date, 2)); }} /></div>
+                  <div className={styles.field}><label htmlFor="race-date">Race date</label><input id="race-date" type="date" required max={pastRace ? shiftDate(localToday(), -1) : undefined} value={raceDate} onChange={(event) => { const date = event.target.value; setRaceDate(date); if (!arriveEdited) setArrive(shiftDate(date, -1)); if (!departEdited) setDepart(shiftDate(date, 2)); }} /></div>
                   <div className={styles.field}><label htmlFor="race-city">City</label><input id="race-city" required value={city} onChange={(event) => { setCity(event.target.value); updateManualName(raceName, event.target.value); }} /></div>
                 </div>
               </div> : race && <>

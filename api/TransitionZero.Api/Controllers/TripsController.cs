@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -110,17 +111,42 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         return trip is null ? NotFound() : Ok(ToResponse(trip));
     }
 
+    [HttpPatch("{id:guid}/result")]
+    public async Task<ActionResult<TripResponse>> RecordResult(Guid id, RecordTripResultRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var trip = await db.Trips.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
+        if (trip is null) return NotFound();
+
+        if (request.Result is not (null or "finished" or "dnf" or "dns"))
+            return Invalid("Select a valid result.");
+        var finishTime = request.FinishTime?.Trim();
+        if (request.Result is not null && request.Result != "finished" && finishTime is not null)
+            return Invalid("A finish time is only allowed for a finished race.");
+        if (request.Result == "finished" && finishTime is not null &&
+            !Regex.IsMatch(finishTime, @"\A(?:[0-9]+:[0-5][0-9]:[0-5][0-9]|[0-5][0-9]:[0-5][0-9])\z"))
+            return Invalid("Enter a finish time in H:MM:SS or MM:SS format.");
+
+        trip.Result = request.Result;
+        trip.FinishTime = request.Result == "finished" ? finishTime : null;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(ToResponse(trip));
+    }
+
     private BadRequestObjectResult Invalid(string message) =>
         BadRequest(new ProblemDetails { Title = message, Status = 400 });
 
     private static TripResponse ToResponse(Trip trip) =>
         new(trip.Id, trip.RaceId, trip.TrackerEntryId, trip.Status, trip.Name, trip.RaceName,
-            trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate);
+            trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate,
+            trip.Result, trip.FinishTime);
 }
 
 public sealed record CreateTripRequest(string? RaceId, Guid? TrackerEntryId, ManualRaceRequest? ManualRace,
     string? Name, DateOnly? ArriveDate, DateOnly? DepartDate);
 public sealed record ManualRaceRequest(string? Name, string? City, DateOnly? RaceDate);
+public sealed record RecordTripResultRequest(string? Result, string? FinishTime);
 public sealed record TripResponse(Guid Id, string? RaceId, Guid? TrackerEntryId, string Status, string Name,
     string RaceName, string City, string? Country, DateOnly? RaceStartDate, DateOnly? RaceEndDate,
-    DateOnly ArriveDate, DateOnly DepartDate);
+    DateOnly ArriveDate, DateOnly DepartDate, string? Result, string? FinishTime);
