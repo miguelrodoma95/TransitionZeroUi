@@ -1,43 +1,212 @@
 # TransitionZero UI
 
-The TransitionZero MVP helps athletes plan travel around race day. This repository currently contains the responsive app shell, demo sign-in/sign-up flows, athlete onboarding, and a profile-based dashboard. Styling uses Fluent UI React with Griffel `makeStyles`; each component has its own folder and keeps its styles in a colocated `.styles.ts` file. The app root is in `src/App`, and reusable UI components are in individual folders under `src/components`. The sign-in landing page uses the four race photos in `public/images` as its stacked background gallery.
+TransitionZero helps athletes plan travel around race day. The UI uses React, TypeScript, Fluent UI React, and Griffel.
 
-## Run locally
+The commands below use PowerShell. Run them from the repository root unless a step says otherwise.
 
-```sh
-npm install
+## 1. Prerequisites
+
+| Tool | Version | Verify |
+| --- | --- | --- |
+| Git | No version pinned by this repository | `git --version` |
+| Node.js | 20, as used by frontend CI | `node --version` |
+| .NET SDK | 10.0.x, for the `net10.0` API | `dotnet --version` |
+| Azure CLI | No version pinned by this repository | `az version` |
+
+Use an Azure account authorized to read the development Key Vault secret and access the development SQL, Data Protection, and Azure Communication Services (ACS) resources. Ask a project administrator for access if needed.
+
+## 2. Clone and repository layout
+
+```powershell
+git clone https://github.com/miguelrodoma95/transitionZeroUi.git
+cd transitionZeroUi
+```
+
+This is a monorepo. The React and TypeScript UI is at the root, with source in `src/`. The .NET solution is `api/TransitionZero.sln`; the API project is `api/TransitionZero.Api/`.
+
+## 3. Frontend
+
+Install the locked dependencies and configure the local API URL:
+
+```powershell
+npm ci
+Copy-Item .env.example .env.local
+```
+
+The example sets `VITE_API_BASE_URL=http://localhost:5216`. The auth service reads this Vite environment variable when the frontend starts or builds. If it is missing, API calls fail. `.env.local` is ignored by Git; restart Vite after changing it.
+
+```powershell
 npm run dev
 ```
 
-Use the **Create account** tab and any valid email/password (8+ characters) to try onboarding. Step 1 collects a display name and disciplines; Step 2 lets the athlete add a first race or continue while still deciding. The demo app saves the completed profile in browser storage through its existing mock-auth flow. The marked `completeOnboarding` stub is the single future API wiring point; it currently resolves without making a network request. No live authentication or trip-creation service is connected.
+Open http://localhost:5173. Vite may choose another port if 5173 is occupied; the API's development CORS and email-link settings expect 5173, so free that port.
 
-## Checks
+To type-check and build the frontend:
 
-```sh
-npm run typecheck
+```powershell
 npm run build
 ```
 
-## Race catalog API
+## 4. Backend local configuration
 
-The authenticated `GET /api/races` endpoint accepts optional `discipline`, `q`
-(name or city substring), and `featured=true` filters. `GET /api/races/{id}`
-returns one race or 404. Dates are calendar dates, and missing dates stay null.
+The API reads `ConnectionStrings:DefaultConnection` from .NET configuration. The checked-in `appsettings.json` intentionally leaves it empty. Use the API project's User Secrets, not a committed file. User Secrets are stored unencrypted on your machine.
 
-The schema is managed by EF migrations. To populate an empty **tz-dev** catalog
-once, with the original seed file outside the frontend:
+Sign in to Azure first:
+
+```powershell
+az login
+```
+
+The API uses `DefaultAzureCredential` for Data Protection and ACS: locally it can use your Azure CLI login; when hosted it can use Managed Identity. Your account also needs the appropriate permissions on those resources.
+
+Initialize User Secrets. The project already has a `UserSecretsId`, so initialization should leave the project file unchanged:
+
+```powershell
+dotnet user-secrets init --project api\TransitionZero.Api
+```
+
+An authorized account can retrieve `SqlConnectionString-dev` from `kv-tz-dev-1223` and pipe it into User Secrets without displaying the value or passing it as a command-line argument:
+
+```powershell
+$connection = az keyvault secret show --vault-name kv-tz-dev-1223 --name SqlConnectionString-dev --query value --output tsv
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($connection)) {
+    throw 'Could not retrieve the dev SQL connection string.'
+}
+@{ 'ConnectionStrings:DefaultConnection' = $connection } |
+    ConvertTo-Json -Compress |
+    dotnet user-secrets set --project api\TransitionZero.Api
+if ($LASTEXITCODE -ne 0) { throw 'Could not save the connection string.' }
+Remove-Variable connection
+```
+
+**Never commit the connection string or put it in `appsettings.json`.** Do not print it, include it in shell history, or share it. Environment variables such as `ConnectionStrings__DefaultConnection` override User Secrets; remove stale overrides before running locally.
+
+### Data Protection and email settings
+
+On a fresh machine, copy the verified working application settings from the dev Web App `api-tz-dev-1223` in the Azure Portal into the API project's User Secrets, using the exact key names below. Azure application settings may use `__` where User Secrets use `:`. The checked-in `appsettings.Development.json` leaves these settings empty. Do not commit or print the values. The deployment workflow references a shared Data Protection blob and a production-named ACS endpoint even in the dev job; do not assume separate development resources. Ask a project administrator for access and the required permissions if needed.
+
+Replace the placeholders locally:
+
+```powershell
+@{
+    'DataProtection:BlobUri' = '<development blob URL>'
+    'DataProtection:KeyVaultKeyUri' = '<development Key Vault key URL>'
+    'AcsEmail:Endpoint' = '<development ACS endpoint URL>'
+    'AcsEmail:SenderAddress' = '<authorized ACS sender address>'
+} | ConvertTo-Json -Compress | dotnet user-secrets set --project api\TransitionZero.Api
+if ($LASTEXITCODE -ne 0) { throw 'Could not save the local API settings.' }
+```
+
+The two Data Protection URLs and ACS endpoint must be absolute URLs; the API does not start if they are missing or invalid. A missing sender prevents confirmation and reset email from being sent. Incorrect values or insufficient permissions can also cause Data Protection or email to fail after startup. Development settings already set `Frontend:BaseUrl` and the allowed CORS origin to `http://localhost:5173`.
+
+The `sql-tz-1223` firewall must allow your current public IP. Ask a project administrator to check the server firewall and add a rule for your IP if needed. If your network changes, check again.
+
+## 5. Run the API
+
+In a separate terminal, from the API project directory:
+
+```powershell
+cd api\TransitionZero.Api
+dotnet run
+```
+
+The HTTP launch profile listens at http://localhost:5216. The `https` profile also offers https://localhost:7196:
+
+```powershell
+dotnet run --launch-profile https
+```
+
+Check `GET http://localhost:5216/health`; it returns `{"status":"ok"}`. This endpoint does not test the database or email service.
+
+## 6. Database migrations
+
+Install the same EF tool version as API CI:
+
+```powershell
+dotnet tool install --global dotnet-ef --version 10.0.15
+```
+
+Ensure the global .NET tools directory is on your `PATH`. If `dotnet-ef` is already installed, use `dotnet tool update --global dotnet-ef --version 10.0.15` instead.
+
+**Before every `dotnet ef database update`, verify that the resolved connection string contains exactly one `Initial Catalog`, resolving to exactly `tz-dev`; abort otherwise. NEVER run migrations against `tz-prod`.**
+
+From the repository root, run the guard and update together in the same PowerShell session. Do not change configuration between the two commands or add a `--connection` override:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:DOTNET_ENVIRONMENT = 'Development'
+dotnet run --project api\TransitionZero.Api --configuration Debug --no-launch-profile -- --verify-dev-catalog
+if ($LASTEXITCODE -ne 0) { throw 'Catalog verification failed; migration aborted.' }
+dotnet ef database update --project api\TransitionZero.Api --startup-project api\TransitionZero.Api --configuration Debug
+if ($LASTEXITCODE -ne 0) { throw 'Database migration failed.' }
+```
+
+The API guard checks the resolved connection string, including environment-variable overrides, without printing it. The deployment workflow has its own separate inline guard.
+
+## 7. Fresh-machine smoke test
+
+1. Start the API and check `GET /health` returns `{"status":"ok"}`.
+2. Start the UI and open http://localhost:5173.
+3. Register with an email address you can access, open the confirmation email, confirm the account, and sign in.
+4. With the signed-in UI open, run this in the browser developer console. It sends the stored bearer token without printing it:
+
+   ```javascript
+   const token = localStorage.getItem("transitionzero.auth.access-token");
+   if (!token) throw new Error("Sign in first.");
+   const response = await fetch("http://localhost:5216/api/races", {
+     headers: { Authorization: `Bearer ${token}` }
+   });
+   if (!response.ok) throw new Error(`Race request failed: ${response.status}`);
+   console.log((await response.json()).length); // Expected: 74
+   ```
+
+The expected count assumes the development catalog remains populated. ACS managed-domain sending is capped at 10 emails per hour; coordinate tests so you do not exhaust the limit.
+
+## 8. Troubleshooting
+
+- **`npm ci` fails with EPERM, or `tsc`/`vite` is missing:** an earlier install may have been interrupted or Vite may still be running. Stop the dev server, remove `node_modules`, and rerun `npm ci` from the root:
+
+  ```powershell
+  Remove-Item -Recurse -Force node_modules
+  npm ci
+  ```
+
+- **SQL login error 18456 with a correct-looking password:** PowerShell expands `$` in double-quoted strings. Prefer retrieving the complete value from Key Vault as above. If you must reconstruct it, use a `SqlConnectionStringBuilder`, single-quoted non-secret values, and a password prompt; copy any other required connection options from the approved development configuration:
+
+  ```powershell
+  $builder = [System.Data.SqlClient.SqlConnectionStringBuilder]::new()
+  $builder['Data Source'] = '<development SQL server address>'
+  $builder['Initial Catalog'] = 'tz-dev'
+  $builder['User ID'] = '<development SQL user>'
+  $password = Read-Host 'SQL password' -AsSecureString
+  $builder['Password'] = [System.Net.NetworkCredential]::new('', $password).Password
+  $builder['Encrypt'] = $true
+  @{'ConnectionStrings:DefaultConnection' = $builder.ConnectionString} |
+      ConvertTo-Json -Compress |
+      dotnet user-secrets set --project api\TransitionZero.Api
+  if ($LASTEXITCODE -ne 0) { throw 'Could not save the connection string.' }
+  Remove-Variable builder, password
+  ```
+
+  Do not type a real password into a command or print the builder's connection string.
+- **Data Protection or credential errors from Visual Studio:** its environment may be stale. Run `az login`, open a fresh terminal, and run the API with `dotnet run`.
+- **Confirmation email does not arrive:** check spam first for the new sender, then check the ACS managed-domain 10-emails-per-hour cap.
+
+## Race catalog
+
+The authenticated `GET /api/races` accepts optional `discipline`, `q` (name or city substring), and `featured=true` filters. `GET /api/races/{id}` returns one race or 404. Missing dates stay null.
+
+The development catalog has already been populated; do not rerun the importer as part of normal setup. For an authorized one-time import into an empty `tz-dev` catalog, validate and then import the original seed from outside the frontend:
 
 ```powershell
 node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed.ts --validate-only
 node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed.ts
 ```
 
-The importer reads `ConnectionStrings:DefaultConnection` from the API project's
-development user secrets. It shares the migration workflow's catalog guard,
-checks the connected database, and refuses to import into a nonempty catalog.
-It does not run migrations or deploy the application. The schema migration
-contains no race data and does not populate production.
+The importer resolves the API's Development configuration, checks the catalog and connected database, and refuses a nonempty catalog. It does not run migrations or deploy. The schema migration contains no race data.
 
-Run the HTTP integration checks against the populated tz-dev database with
-`dotnet run --project api\TransitionZero.Api.Tests -c Release`. The checks use a
-test authentication scheme, not a real user login.
+The HTTP integration checks use a test authentication scheme, not a real user login:
+
+```powershell
+dotnet run --project api\TransitionZero.Api.Tests -c Release
+```
