@@ -1,6 +1,4 @@
-import { ArrowDownRight, ArrowRight, Bike, CalendarDays, CircleHelp, Compass, Footprints, LogOut, MapPin, Menu, Plus, Settings2, Sparkles, Waves } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { ArrowDownRight, ArrowRight, Bike, CalendarDays, Footprints, MapPin, Plus, Settings2, Waves } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
 import type { AthleteProfile } from "../../types";
 import { DISCIPLINES } from "../../types";
@@ -24,10 +22,8 @@ export function Dashboard({ profile, onSignOut, onPlanRace }: DashboardProps) {
 
 function ExistingDashboard({ profile, onSignOut, onPlanRace }: DashboardProps) {
   const styles = useDashboardStyles();
-  const [menuOpen, setMenuOpen] = useState(false);
   const sportIcons = [Footprints, Waves, Bike];
   const greetingName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
-  const avatarInitial = greetingName.charAt(0).toUpperCase();
   const firstRaceDate = profile.firstRace
     ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
       .format(new Date(`${profile.firstRace.date}T00:00:00`))
@@ -36,40 +32,7 @@ function ExistingDashboard({ profile, onSignOut, onPlanRace }: DashboardProps) {
 
   return (
     <div className={styles.shell}>
-      <aside className={mergeClasses(styles.sidebar, menuOpen && styles.sidebarOpen)}>
-        <div className={styles.sidebarBrand}><Brand /></div>
-        <p className={styles.sidebarLabel}>WORKSPACE</p>
-        <nav className={styles.sideNav} aria-label="Main navigation">
-          <a href="/dashboard" className={mergeClasses(styles.sideNavItem, styles.sideNavItemActive)}><span className={mergeClasses(styles.navSymbol, styles.navSymbolActive)}><Compass size={17} /></span> Overview <span className={styles.navActiveDot} /></a>
-          <Link to="/trips" className={styles.sideNavItem}><span className={styles.navSymbol}><MapPin size={17} /></span> My trips</Link>
-          <button type="button" className={styles.sideNavItem} disabled><span className={styles.navSymbol}><CalendarDays size={17} /></span> Race calendar <span className={styles.navComing}>SOON</span></button>
-        </nav>
-        <div className={styles.sidebarSpacer} />
-        <div className={styles.sidebarUpgrade}>
-          <div className={styles.upgradeIcon}><Sparkles size={17} /></div>
-          <strong>Your next start line<br />is waiting.</strong>
-          <p>We’re getting your race travel tools ready.</p>
-          <span>MORE COMING SOON <ArrowRight size={12} /></span>
-          <div className={styles.upgradeOrbit} aria-hidden="true" />
-        </div>
-        <a className={mergeClasses(styles.sideNavItem, styles.sidebarHelp)} href="mailto:hello@transitionzero.app"><span className={styles.navSymbol}><CircleHelp size={17} /></span> Help & support</a>
-        <div className={styles.sidebarProfile}>
-          <span className={styles.avatar}>{avatarInitial}</span>
-          <span className={styles.profileIdentity}><strong>{greetingName}</strong><small>{profile.email}</small></span>
-          <button type="button" className={styles.profileMenuButton} aria-label="Sign out" onClick={onSignOut}><LogOut size={16} /></button>
-        </div>
-      </aside>
-
       <main className={styles.main}>
-        <header className={styles.topbar}>
-          <button className={styles.mobileMenu} type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Menu size={20} /></button>
-          <div className={styles.breadcrumbs}><span>WORKSPACE</span><span>/</span><strong>OVERVIEW</strong></div>
-          <div className={styles.topbarActions}>
-            <span className={styles.topbarDate}><CalendarDays size={15} /> YOUR RACE PLANS</span>
-            <button type="button" className={styles.topbarAvatar} aria-label="Sign out" onClick={onSignOut}>{avatarInitial}<LogOut size={12} /></button>
-          </div>
-        </header>
-
         <div className={styles.content}>
           <div className={styles.welcomeRow}>
             <div>

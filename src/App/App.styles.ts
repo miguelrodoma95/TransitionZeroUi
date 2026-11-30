@@ -4,7 +4,7 @@ export const useGlobalStyles = makeStaticStyles({
   "*": { boxSizing: "border-box" },
   "html, body, #root": { minHeight: "100%", margin: 0 },
   body: {
-    minWidth: "320px",
+    minWidth: "min(320px, 100%)",
     backgroundColor: "#f5f6f3",
     color: "#172321",
     fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
