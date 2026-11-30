@@ -36,6 +36,8 @@ try
     Check((await client.GetAsync("/api/races")).StatusCode == HttpStatusCode.Unauthorized, "authorization");
     Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "profile authorization");
     Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "hyrox-chicago" })).StatusCode == HttpStatusCode.Unauthorized, "trip authorization");
+    Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}", new { name = "Trip" })).StatusCode == HttpStatusCode.Unauthorized, "trip update authorization");
+    Check((await client.DeleteAsync($"/api/trips/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, "trip delete authorization");
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.Unauthorized, "result authorization");
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
@@ -203,8 +205,9 @@ try
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "run-london-marathon" })).StatusCode == HttpStatusCode.BadRequest, "ballot blocked");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "unknown" })).StatusCode == HttpStatusCode.NotFound, "unknown race");
             var tracked = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = entered.Id });
+            var trackedTrip = await tracked.Content.ReadFromJsonAsync<JsonElement>();
             Check(tracked.StatusCode == HttpStatusCode.Created &&
-                (await tracked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString() == "ballot-pending", "entered tracker");
+                trackedTrip.GetProperty("status").GetString() == "ballot-pending", "entered tracker");
             Check((await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.Conflict, "duplicate tracker");
             var concurrentResults = await Task.WhenAll(
                 client.PostAsJsonAsync("/api/trips", new { trackerEntryId = concurrent.Id }),
@@ -246,11 +249,52 @@ try
                 Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == monthTripBody.GetProperty("id").GetGuid()),
                 "trip order uses arrival for undated race");
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.OK, "own trip");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { })).StatusCode == HttpStatusCode.BadRequest, "empty trip patch");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "  " })).StatusCode == HttpStatusCode.BadRequest, "blank trip name");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "null trip name");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { arriveDate = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "null trip date");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { arriveDate = "2027-02-14" })).StatusCode == HttpStatusCode.BadRequest, "arrival merged with departure");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { departDate = "2027-02-09" })).StatusCode == HttpStatusCode.BadRequest, "departure merged with arrival");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "Rejected", arriveDate = "2027-02-14" })).StatusCode == HttpStatusCode.BadRequest, "invalid patch atomic");
+            var unchanged = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}");
+            Check(unchanged.GetProperty("name").GetString() == "HYROX Chicago — Chicago" &&
+                unchanged.GetProperty("arriveDate").GetString() == "2027-02-10", "invalid patch not persisted");
+            var renamed = await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "  Chicago renamed  " });
+            Check(renamed.StatusCode == HttpStatusCode.OK &&
+                (await renamed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("name").GetString() == "Chicago renamed", "rename-only update");
+            var updated = await client.PatchAsJsonAsync($"/api/trips/{tripId}",
+                new { name = "  Chicago weekend  ", arriveDate = "2027-02-14", departDate = "2027-02-14" });
+            var updatedTrip = await updated.Content.ReadFromJsonAsync<JsonElement>();
+            Check(updated.StatusCode == HttpStatusCode.OK &&
+                updatedTrip.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()) &&
+                updatedTrip.GetProperty("name").GetString() == "Chicago weekend" &&
+                updatedTrip.GetProperty("arriveDate").GetString() == "2027-02-14" &&
+                updatedTrip.GetProperty("departDate").GetString() == "2027-02-14" &&
+                updatedTrip.GetProperty("raceName").GetString() == "HYROX Chicago", "update DTO and snapshot");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { departDate = "2027-02-16" })).StatusCode == HttpStatusCode.OK, "partial trip update");
+            var updatedGet = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}");
+            Check(updatedGet.GetProperty("name").GetString() == "Chicago weekend" &&
+                updatedGet.GetProperty("arriveDate").GetString() == "2027-02-14" &&
+                updatedGet.GetProperty("departDate").GetString() == "2027-02-16", "trip update persisted");
+            var missingId = Guid.NewGuid();
+            Check((await client.PatchAsJsonAsync($"/api/trips/{missingId}", new { name = "Trip" })).StatusCode == HttpStatusCode.NotFound, "missing trip update");
+            Check((await client.DeleteAsync($"/api/trips/{missingId}")).StatusCode == HttpStatusCode.NotFound, "missing trip delete");
             client.DefaultRequestHeaders.Remove("X-Test-User");
             client.DefaultRequestHeaders.Add("X-Test-User", otherId);
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.NotFound, "other user's trip result");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "Other" })).StatusCode == HttpStatusCode.NotFound, "other user's trip update");
+            Check((await client.DeleteAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip delete");
             Check((await GetArray("/api/trips")).Length == 0, "list isolation");
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", id);
+            Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.OK, "other user did not delete trip");
+            var trackedId = trackedTrip.GetProperty("id").GetGuid();
+            Check((await client.DeleteAsync($"/api/trips/{trackedId}")).StatusCode == HttpStatusCode.NoContent, "delete tracked trip");
+            Check((await client.GetAsync($"/api/trips/{trackedId}")).StatusCode == HttpStatusCode.NotFound, "deleted trip absent");
+            Check((await GetArray("/api/trips")).All(t => t.GetProperty("id").GetGuid() != trackedId), "deleted trip absent from list");
+            Check(await db.TrackerEntries.AsNoTracking().AnyAsync(e => e.Id == entered.Id && e.UserId == id && e.Status == "entered"), "tracker survives deletion");
+            Check((await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.Created, "recreate tracked trip");
             Console.WriteLine("Passed: trip auth, Chicago and Great North Swim defaults, London tracker defaults, custom dates, row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, ordering, validation, GET isolation.");
         }
         finally
