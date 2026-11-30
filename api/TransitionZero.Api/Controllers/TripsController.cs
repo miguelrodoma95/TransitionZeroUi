@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -111,6 +112,45 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         return trip is null ? NotFound() : Ok(ToResponse(trip));
     }
 
+    [HttpPatch("{id:guid}")]
+    public async Task<ActionResult<TripResponse>> Update(Guid id, UpdateTripRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var trip = await db.Trips.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
+        if (trip is null) return NotFound();
+
+        if (!request.HasName && !request.HasArriveDate && !request.HasDepartDate)
+            return Invalid("At least one trip field is required.");
+        if (request.HasName && string.IsNullOrWhiteSpace(request.Name))
+            return Invalid("Trip name is required.");
+        if ((request.HasArriveDate && !request.ArriveDate.HasValue) ||
+            (request.HasDepartDate && !request.DepartDate.HasValue))
+            return Invalid("Arrival and departure dates cannot be null.");
+
+        var arriveDate = request.ArriveDate ?? trip.ArriveDate;
+        var departDate = request.DepartDate ?? trip.DepartDate;
+        if (departDate < arriveDate) return Invalid("Departure date must be on or after arrival date.");
+
+        if (request.HasName) trip.Name = request.Name!.Trim();
+        trip.ArriveDate = arriveDate;
+        trip.DepartDate = departDate;
+        await db.SaveChangesAsync(cancellationToken);
+        return Ok(ToResponse(trip));
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var trip = await db.Trips.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
+        if (trip is null) return NotFound();
+        db.Trips.Remove(trip);
+        await db.SaveChangesAsync(cancellationToken);
+        return NoContent();
+    }
+
     [HttpPatch("{id:guid}/result")]
     public async Task<ActionResult<TripResponse>> RecordResult(Guid id, RecordTripResultRequest request, CancellationToken cancellationToken)
     {
@@ -146,6 +186,19 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
 public sealed record CreateTripRequest(string? RaceId, Guid? TrackerEntryId, ManualRaceRequest? ManualRace,
     string? Name, DateOnly? ArriveDate, DateOnly? DepartDate);
 public sealed record ManualRaceRequest(string? Name, string? City, DateOnly? RaceDate);
+public sealed class UpdateTripRequest
+{
+    private string? name;
+    private DateOnly? arriveDate;
+    private DateOnly? departDate;
+
+    public string? Name { get => name; set { name = value; HasName = true; } }
+    public DateOnly? ArriveDate { get => arriveDate; set { arriveDate = value; HasArriveDate = true; } }
+    public DateOnly? DepartDate { get => departDate; set { departDate = value; HasDepartDate = true; } }
+    [JsonIgnore] public bool HasName { get; private set; }
+    [JsonIgnore] public bool HasArriveDate { get; private set; }
+    [JsonIgnore] public bool HasDepartDate { get; private set; }
+}
 public sealed record RecordTripResultRequest(string? Result, string? FinishTime);
 public sealed record TripResponse(Guid Id, string? RaceId, Guid? TrackerEntryId, string Status, string Name,
     string RaceName, string City, string? Country, DateOnly? RaceStartDate, DateOnly? RaceEndDate,
