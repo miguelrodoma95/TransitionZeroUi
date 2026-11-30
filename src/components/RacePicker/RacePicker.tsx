@@ -3,6 +3,7 @@ import { LoaderCircle, Search, X } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
 import { getRaces } from "../../services/raceCatalog";
 import type { RaceDiscipline, RaceEntryType, RaceEvent } from "../../services/raceCatalog";
+import { formatRaceDate, raceMonths } from "../../services/raceDates";
 import { useRacePickerStyles } from "./RacePicker.styles";
 
 export type RaceIntent = "plan" | "track";
@@ -16,23 +17,10 @@ const filters: { value: RaceDiscipline | null; label: string }[] = [
   { value: "hyrox", label: "HYROX" }, { value: "run", label: "Run" },
   { value: "swim", label: "Swim" }, { value: "triathlon", label: "Triathlon" },
 ];
-const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const entryLabels: Record<RaceEntryType, string> = {
   open: "Entries open", ballot: "Ballot entry",
   "qualifying-time": "Qualifying time", "qualification-only": "Qualification only",
 };
-
-function formatDate(date: string, end: string | null): string {
-  const [year, month, day] = date.split("-").map(Number);
-  if (!end) return `${day} ${shortMonths[month - 1]} ${year}`;
-  const [endYear, endMonth, endDay] = end.split("-").map(Number);
-  if (year === endYear && month === endMonth)
-    return `${day}–${endDay} ${shortMonths[month - 1]} ${year}`;
-  if (year === endYear)
-    return `${day} ${shortMonths[month - 1]} – ${endDay} ${shortMonths[endMonth - 1]} ${year}`;
-  return `${day} ${shortMonths[month - 1]} ${year} – ${endDay} ${shortMonths[endMonth - 1]} ${endYear}`;
-}
 
 export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const styles = useRacePickerStyles();
@@ -143,8 +131,8 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
           <span className={styles.meta}>{race.city}, {race.country} · {race.distanceLabel}</span>
           <span className={styles.dateLine}>
             {race.nextDate
-              ? <span className={styles.date}>{formatDate(race.nextDate, race.nextEndDate)}</span>
-              : <span className={styles.usual}>Usually in {months[race.typicalMonth - 1]}</span>}
+              ? <span className={styles.date}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span>
+              : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}
             <span className={mergeClasses(styles.entry, isOpen ? styles.entryOpen : styles.entrySlate)}>{entryLabels[race.entryType]}</span>
           </span>
         </span>
