@@ -44,8 +44,8 @@ export function CreateTrip() {
       if (controller.signal.aborted) return;
       setRace(value);
       setName(`${value.name} — ${value.city}`);
-      setArrive(value.nextDate ? (value.nextEndDate ? value.nextDate : shiftDate(value.nextDate, -1)) : "");
-      setDepart(value.nextDate ? (value.nextEndDate ?? shiftDate(value.nextDate, 2)) : "");
+      setArrive(value.nextDate ? shiftDate(value.nextDate, -1) : "");
+      setDepart(value.nextDate ? shiftDate(value.nextEndDate ?? value.nextDate, 2) : "");
     }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setLoadError(getAuthErrorMessage(failure));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
