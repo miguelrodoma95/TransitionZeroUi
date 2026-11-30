@@ -15,6 +15,9 @@ export interface RaceEvent {
   nextDate: string | null;
   nextEndDate: string | null;
   typicalMonth: number;
+  entryOpensAt: string | null;
+  entryClosesAt: string | null;
+  officialUrl: string | null;
   featuredRank: number | null;
 }
 
