@@ -9,7 +9,7 @@ import { useAuthFormStyles } from "./AuthForm.styles";
 
 interface AuthFormProps {
   mode: AuthMode;
-  onAuthenticated: (email: string) => void;
+  onAuthenticated: (email: string) => Promise<void>;
 }
 
 export function AuthForm({ mode, onAuthenticated }: AuthFormProps) {
@@ -62,7 +62,7 @@ export function AuthForm({ mode, onAuthenticated }: AuthFormProps) {
         setPhase("check-email");
       } else {
         await login(email, password);
-        onAuthenticated(email.trim().toLowerCase());
+        await onAuthenticated(email.trim().toLowerCase());
       }
     } catch (submitError) {
       if (submitError instanceof EmailNotConfirmedError) {

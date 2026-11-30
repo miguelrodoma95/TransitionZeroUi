@@ -8,7 +8,7 @@ import { AuthForm } from "../AuthForm/AuthForm";
 
 interface AuthPageProps {
   mode: AuthMode;
-  onAuthenticated: (email: string) => void;
+  onAuthenticated: (email: string) => Promise<void>;
 }
 
 export function AuthPage({ mode, onAuthenticated }: AuthPageProps) {
