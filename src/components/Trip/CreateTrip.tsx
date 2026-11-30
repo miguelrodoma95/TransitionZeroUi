@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Briefcase, CalendarDays, ListChecks } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Brand } from "../Brand/Brand";
 import { getRace } from "../../services/raceCatalog";
 import type { RaceEvent } from "../../services/raceCatalog";
@@ -84,49 +84,56 @@ export function CreateTrip() {
     <header className={styles.top}><Brand slate /></header>
     <main className={styles.content}>
       <Link to="/races" className={styles.back}><ArrowLeft size={15} /> Back to races</Link>
-      <p className={styles.eyebrow}>YOUR NEXT START LINE</p>
-      <h1 className={styles.title}>Create your <em>trip.</em></h1>
-      <p className={styles.subtitle}>Start with the essentials. The rest can come later.</p>
+      <p className={styles.createEyebrow}>CREATE TRIP</p>
+      <h1 className={styles.createTitle}>Build the weekend around <em>it.</em></h1>
       <div className={styles.layout}>
-        <section className={styles.panel} aria-label="Create trip">
+        <section aria-label="Create trip">
           {!manual && loading ? <p role="status">Loading race...</p>
             : !manual && loadError ? <div role="alert"><p>{loadError}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button> <Link className={styles.link} to="/races">Back to races</Link></div>
-            : !manual && race && race.entryType !== "open" ? <div><h2>This race is tracked, not planned.</h2><p className={styles.note}>Choose “Track it” in the race picker to follow this race.</p><p><Link className={styles.link} to="/races">Back to races</Link></p></div>
+            : !manual && race && race.entryType !== "open" ? <div className={styles.panel}><h2>This race is tracked, not planned.</h2><p className={styles.note}>Choose “Track it” in the race picker to follow this race.</p><p><Link className={styles.link} to="/races">Back to races</Link></p></div>
             : <form onSubmit={(event) => { void submit(event); }}>
-              <div className={styles.sectionHeader}><h2>{manual ? "Your race" : "Selected race"}</h2><Link to="/races" className={styles.link}>Change race</Link></div>
-              {manual ? <div className={styles.fields}>
-                <div className={styles.field}><label htmlFor="manual-race">Race name</label><input id="manual-race" required value={raceName} onChange={(event) => { setRaceName(event.target.value); updateManualName(event.target.value, city); }} /></div>
-                <div className={styles.field}><label htmlFor="race-date">Race date</label><input id="race-date" type="date" required value={raceDate} onChange={(event) => { const date = event.target.value; setRaceDate(date); if (!arriveEdited) setArrive(shiftDate(date, -1)); if (!departEdited) setDepart(shiftDate(date, 2)); }} /></div>
-                <div className={styles.field}><label htmlFor="race-city">City</label><input id="race-city" required value={city} onChange={(event) => { setCity(event.target.value); updateManualName(raceName, event.target.value); }} /></div>
+              {manual ? <div className={styles.manualFields}>
+                <div className={styles.sectionHeader}><h2>Your race</h2><Link to="/races" className={styles.link}>Change race</Link></div>
+                <div className={styles.fields}>
+                  <div className={styles.field}><label htmlFor="manual-race">Race name</label><input id="manual-race" required value={raceName} onChange={(event) => { setRaceName(event.target.value); updateManualName(event.target.value, city); }} /></div>
+                  <div className={styles.field}><label htmlFor="race-date">Race date</label><input id="race-date" type="date" required value={raceDate} onChange={(event) => { const date = event.target.value; setRaceDate(date); if (!arriveEdited) setArrive(shiftDate(date, -1)); if (!departEdited) setDepart(shiftDate(date, 2)); }} /></div>
+                  <div className={styles.field}><label htmlFor="race-city">City</label><input id="race-city" required value={city} onChange={(event) => { setCity(event.target.value); updateManualName(raceName, event.target.value); }} /></div>
+                </div>
               </div> : race && <>
                 <div className={styles.race}>
-                  {race.series !== null && <span className={styles.eyebrow}>{race.series}</span>}
-                  <h3 className={styles.raceName}>{race.name}</h3>
+                  <Link to="/races" className={styles.changeRace}>Change race</Link>
+                  {race.series !== null && <span className={styles.raceEyebrow}>{race.series}</span>}
+                  <h2 className={styles.raceName}>{race.name}</h2>
                   <p className={styles.meta}>{race.city}, {race.country} · {race.distanceLabel}</p>
-                  <div className={styles.dateLine}>{race.nextDate ? <span className={styles.exact}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span> : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}<span className={styles.pill}>Entries open</span></div>
+                  <div className={styles.dateLine}>{race.nextDate ? <span className={styles.exact}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span> : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}<span className={styles.openPill}>Entries open</span></div>
                 </div>
-                <button type="button" className={`${styles.link} ${styles.manualLink}`} onClick={enterManual}>Race not in the catalog? Enter it manually instead</button>
               </>}
-              <div className={styles.divider} />
-              <div className={styles.sectionHeader}><h2>Trip details</h2></div>
               <div className={styles.fields}>
                 <div className={styles.field}><label htmlFor="trip-name">Trip name</label><input id="trip-name" required value={name} onChange={(event) => { setName(event.target.value); setNameEdited(true); }} /></div>
                 <div className={styles.dateFields}>
                   <div className={styles.field}><label htmlFor="arrive">Arrive</label><input id="arrive" type="date" required value={arrive} aria-describedby={!manual && race && !race.nextDate ? "date-note" : undefined} onChange={(event) => { setArrive(event.target.value); setArriveEdited(true); }} /></div>
                   <div className={styles.field}><label htmlFor="depart">Depart</label><input id="depart" type="date" required value={depart} min={arrive || undefined} aria-describedby={!manual && race && !race.nextDate ? "date-note" : undefined} onChange={(event) => { setDepart(event.target.value); setDepartEdited(true); }} /></div>
                 </div>
-                {!manual && race && !race.nextDate && <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>}
+                {!manual && race && !race.nextDate
+                  ? <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>
+                  : (!manual || raceDate) && <p className={styles.note}>Prefilled from the race dates. Adjust them for travel days.</p>}
                 {error && <p className={styles.error} role="alert">{error}</p>}
-                <div><button className={styles.button} type="submit" disabled={submitting}>{submitting ? "Creating trip..." : "Create trip"}</button></div>
+                <div className={styles.actions}>
+                  <button className={styles.button} type="submit" disabled={submitting}>{submitting ? "Creating trip..." : "Create trip"}</button>
+                  {!manual && <button type="button" className={styles.manualLink} onClick={enterManual}>Race not in the catalog? Enter it manually instead</button>}
+                </div>
               </div>
             </form>}
         </section>
         <aside className={styles.panel} aria-labelledby="next-title">
           <h2 className={styles.railTitle} id="next-title">What happens next</h2>
-          <p className={styles.note}>You can add the details inside your trip.</p>
-          <div className={styles.railItem}><Briefcase size={19} className={styles.railIcon} aria-hidden="true" /><div><strong>Travel &amp; lodging</strong><p>Keep your travel details together.</p></div></div>
-          <div className={styles.railItem}><CalendarDays size={19} className={styles.railIcon} aria-hidden="true" /><div><strong>Itinerary</strong><p>Build your race weekend plan.</p></div></div>
-          <div className={styles.railItem}><ListChecks size={19} className={styles.railIcon} aria-hidden="true" /><div><strong>Gear checklist</strong><p>Make sure nothing gets left behind.</p></div></div>
+          <ol className={styles.railList}>
+            <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">1</span><div><strong>Trip home is created</strong><p>Race details, dates, and status in one place.</p></div></li>
+            <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">2</span><div><strong>Add travel &amp; lodging</strong><p>Flights, hotel, and confirmation codes.</p></div></li>
+            <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">3</span><div><strong>Plan the days</strong><p>Itinerary and map, day by day.</p></div></li>
+            <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">4</span><div><strong>Pack with the checklist</strong><p>Gear essentials, ready to tick off.</p></div></li>
+          </ol>
+          <p className={styles.railFootnote}>Nothing is booked or shared by creating a trip.</p>
         </aside>
       </div>
     </main>
