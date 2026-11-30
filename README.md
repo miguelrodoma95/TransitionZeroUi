@@ -81,7 +81,11 @@ Remove-Variable connection
 
 **Never commit the connection string or put it in `appsettings.json`.** Do not print it, include it in shell history, or share it. Environment variables such as `ConnectionStrings__DefaultConnection` override User Secrets; remove stale overrides before running locally.
 
-The SQL string alone is not enough. The checked-in development settings also leave the following values empty. The deployment workflow references a shared Data Protection blob and a production-named ACS endpoint even in the dev job; do not assume separate development resources. Obtain the values authorized for local development and their permissions from a project administrator, then replace the placeholders below locally:
+### Data Protection and email settings
+
+On a fresh machine, copy the verified working application settings from the dev Web App `api-tz-dev-1223` in the Azure Portal into the API project's User Secrets, using the exact key names below. Azure application settings may use `__` where User Secrets use `:`. The checked-in `appsettings.Development.json` leaves these settings empty. Do not commit or print the values. The deployment workflow references a shared Data Protection blob and a production-named ACS endpoint even in the dev job; do not assume separate development resources. Ask a project administrator for access and the required permissions if needed.
+
+Replace the placeholders locally:
 
 ```powershell
 @{
@@ -93,7 +97,7 @@ The SQL string alone is not enough. The checked-in development settings also lea
 if ($LASTEXITCODE -ne 0) { throw 'Could not save the local API settings.' }
 ```
 
-The two Data Protection URLs and ACS endpoint must be absolute URLs. The sender is required to send confirmation email. Development settings already set `Frontend:BaseUrl` and the allowed CORS origin to `http://localhost:5173`.
+The two Data Protection URLs and ACS endpoint must be absolute URLs; the API does not start if they are missing or invalid. A missing sender prevents confirmation and reset email from being sent. Incorrect values or insufficient permissions can also cause Data Protection or email to fail after startup. Development settings already set `Frontend:BaseUrl` and the allowed CORS origin to `http://localhost:5173`.
 
 The `sql-tz-1223` firewall must allow your current public IP. Ask a project administrator to check the server firewall and add a rule for your IP if needed. If your network changes, check again.
 
