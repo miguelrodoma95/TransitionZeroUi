@@ -178,22 +178,27 @@ try
             Check((await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "", city = "Seattle", raceDate = "2028-05-01" } })).StatusCode == HttpStatusCode.BadRequest, "invalid manual race");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id })).StatusCode == HttpStatusCode.BadRequest, "month-only dates required");
             var monthTrip = await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, arriveDate = "2028-05-01", departDate = "2028-05-03" });
+            var monthTripBody = await monthTrip.Content.ReadFromJsonAsync<JsonElement>();
             Check(monthTrip.StatusCode == HttpStatusCode.Created &&
-                (await monthTrip.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("raceStartDate").ValueKind == JsonValueKind.Null, "month-only explicit dates");
+                monthTripBody.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null, "month-only explicit dates");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, arriveDate = "2027-02-12", departDate = "2027-02-11" })).StatusCode == HttpStatusCode.BadRequest, "date order");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, name = "  " })).StatusCode == HttpStatusCode.BadRequest, "blank name");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.BadRequest, "multiple sources");
             var listed = await GetArray("/api/trips");
             Check(listed.Length == 6 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty), "list trips");
-            var dated = listed.Where(x => x.GetProperty("raceStartDate").ValueKind != JsonValueKind.Null)
-                .Select(x => x.GetProperty("raceStartDate").GetString()).ToArray();
-            Check(dated.SequenceEqual(dated.Order(StringComparer.Ordinal)), "trip order");
+            var sortKeys = listed.Select(x => x.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null
+                ? x.GetProperty("arriveDate").GetString()
+                : x.GetProperty("raceStartDate").GetString()).ToArray();
+            Check(sortKeys.SequenceEqual(sortKeys.Order(StringComparer.Ordinal)) &&
+                Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == tripId) <
+                Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == monthTripBody.GetProperty("id").GetGuid()),
+                "trip order uses arrival for undated race");
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.OK, "own trip");
             client.DefaultRequestHeaders.Remove("X-Test-User");
             client.DefaultRequestHeaders.Add("X-Test-User", otherId);
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip");
             Check((await GetArray("/api/trips")).Length == 0, "list isolation");
-            Console.WriteLine("Passed: trip auth, Chicago defaults and row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, validation, GET isolation.");
+            Console.WriteLine("Passed: trip auth, Chicago defaults and row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, ordering, validation, GET isolation.");
         }
         finally
         {

@@ -96,7 +96,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
         var trips = await db.Trips.AsNoTracking().Where(t => t.UserId == userId)
-            .OrderBy(t => t.RaceStartDate).ToListAsync(cancellationToken);
+            .OrderBy(t => t.RaceStartDate ?? t.ArriveDate).ToListAsync(cancellationToken);
         return Ok(trips.Select(ToResponse).ToList());
     }
 

@@ -222,8 +222,10 @@ or confirmed. `GET /api/trips` lists the caller's trips and
 `GET /api/trips/{id}` returns an owned trip. Race details are snapshots, not live
 catalog values. Dates use `YYYY-MM-DD`.
 
-When a catalog race has no announced date, both arrival and departure are
-required and the trip's `raceStartDate` is null: travel dates do not establish
-the race date. For dated single-day races, omitted dates default to one day
-before and two days after the race. For multi-day races, they default to the
-start and end dates.
+Race start and end dates are nullable by design. A month-only catalog race has
+no announced start date, so the trip's `raceStartDate` remains null and both
+arrival and departure are required. Travel dates never establish the race date.
+The trip list sorts by race start date, falling back to arrival for an undated
+race. For dated single-day races, omitted dates default to one day before and
+two days after the race. For multi-day races, they default to the start and end
+dates.
