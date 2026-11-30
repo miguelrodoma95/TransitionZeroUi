@@ -55,7 +55,7 @@ async function readProblem(response: Response): Promise<ApiProblem> {
   }
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {},
   authenticated = false,
