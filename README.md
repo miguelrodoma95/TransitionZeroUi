@@ -212,3 +212,20 @@ The HTTP integration checks use a test authentication scheme, not a real user lo
 ```powershell
 dotnet run --project api\TransitionZero.Api.Tests -c Release
 ```
+
+## Trips
+
+Authenticated users can create trips with `POST /api/trips`, supplying exactly one of
+`raceId`, `trackerEntryId`, or `manualRace` (`name`, `city`, and `raceDate`).
+Catalog creation is limited to open-entry races; tracker entries must be entered
+or confirmed. `GET /api/trips` lists the caller's trips and
+`GET /api/trips/{id}` returns an owned trip. Race details are snapshots, not live
+catalog values. Dates use `YYYY-MM-DD`.
+
+Race start and end dates are nullable by design. A month-only catalog race has
+no announced start date, so the trip's `raceStartDate` remains null and both
+arrival and departure are required. Travel dates never establish the race date.
+The trip list sorts by race start date, falling back to arrival for an undated
+race. For dated single-day races, omitted dates default to one day before and
+two days after the race. For multi-day races, they default to the start and end
+dates.

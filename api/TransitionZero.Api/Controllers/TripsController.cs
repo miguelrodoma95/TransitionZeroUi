@@ -1,0 +1,126 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using TransitionZero.Api.Data;
+
+namespace TransitionZero.Api.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/trips")]
+public sealed class TripsController(AppDbContext db) : ControllerBase
+{
+    [HttpPost]
+    public async Task<ActionResult<TripResponse>> Create(CreateTripRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        if ((request.RaceId is not null ? 1 : 0) + (request.TrackerEntryId.HasValue ? 1 : 0) +
+            (request.ManualRace is not null ? 1 : 0) != 1)
+            return Invalid("Select exactly one race source.");
+
+        RaceEvent? race = null;
+        var status = "planning";
+        if (request.RaceId is not null)
+        {
+            race = await db.RaceEvents.SingleOrDefaultAsync(r => r.Id == request.RaceId, cancellationToken);
+            if (race is null) return NotFound();
+            if (race.EntryType != "open") return Invalid("This race must be tracked before planning a trip.");
+        }
+        else if (request.TrackerEntryId is not null)
+        {
+            var entry = await db.TrackerEntries.Include(e => e.Race)
+                .SingleOrDefaultAsync(e => e.Id == request.TrackerEntryId && e.UserId == userId, cancellationToken);
+            if (entry is null) return NotFound();
+            if (entry.Status is not ("entered" or "got-in"))
+                return Invalid("The tracker entry must be entered or confirmed.");
+            if (await db.Trips.AnyAsync(t => t.TrackerEntryId == entry.Id, cancellationToken))
+                return Conflict(new ProblemDetails { Title = "A trip already exists for this tracker entry.", Status = 409 });
+            race = entry.Race;
+            status = entry.Status == "entered" ? "ballot-pending" : "planning";
+        }
+        else if (string.IsNullOrWhiteSpace(request.ManualRace!.Name) ||
+                 string.IsNullOrWhiteSpace(request.ManualRace.City) || request.ManualRace.RaceDate is null)
+            return Invalid("Race name, city and race date are required.");
+
+        var raceName = race?.Name ?? request.ManualRace!.Name!.Trim();
+        var city = race?.City ?? request.ManualRace!.City!.Trim();
+        var raceStartDate = race is null ? request.ManualRace!.RaceDate : race.NextDate;
+        var raceEndDate = race?.NextEndDate;
+        var name = request.Name is null ? $"{raceName} — {city}" : request.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name)) return Invalid("Trip name is required.");
+        if ((!request.ArriveDate.HasValue || !request.DepartDate.HasValue) && !raceStartDate.HasValue)
+            return Invalid("Arrival and departure dates are required when the race date is unknown.");
+
+        DateOnly arriveDate;
+        DateOnly departDate;
+        try
+        {
+            arriveDate = request.ArriveDate ?? (raceEndDate.HasValue ? raceStartDate!.Value : raceStartDate!.Value.AddDays(-1));
+            departDate = request.DepartDate ?? (raceEndDate ?? raceStartDate!.Value.AddDays(2));
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return Invalid("The race date cannot be used to calculate trip dates.");
+        }
+        if (departDate < arriveDate) return Invalid("Departure date must be on or after arrival date.");
+
+        var trip = new Trip
+        {
+            Id = Guid.NewGuid(), UserId = userId, RaceId = race?.Id,
+            TrackerEntryId = request.TrackerEntryId, Status = status, Name = name,
+            RaceName = raceName, City = city, Country = race?.Country,
+            RaceStartDate = raceStartDate, RaceEndDate = raceEndDate,
+            ArriveDate = arriveDate, DepartDate = departDate, CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Trips.Add(trip);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (request.TrackerEntryId.HasValue &&
+            ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            if (!await db.Trips.AsNoTracking().AnyAsync(t => t.TrackerEntryId == request.TrackerEntryId, cancellationToken))
+                throw;
+            return Conflict(new ProblemDetails { Title = "A trip already exists for this tracker entry.", Status = 409 });
+        }
+        return CreatedAtAction(nameof(GetById), new { id = trip.Id }, ToResponse(trip));
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<TripResponse>>> Get(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var trips = await db.Trips.AsNoTracking().Where(t => t.UserId == userId)
+            .OrderBy(t => t.RaceStartDate ?? t.ArriveDate).ToListAsync(cancellationToken);
+        return Ok(trips.Select(ToResponse).ToList());
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<TripResponse>> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var trip = await db.Trips.AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
+        return trip is null ? NotFound() : Ok(ToResponse(trip));
+    }
+
+    private BadRequestObjectResult Invalid(string message) =>
+        BadRequest(new ProblemDetails { Title = message, Status = 400 });
+
+    private static TripResponse ToResponse(Trip trip) =>
+        new(trip.Id, trip.RaceId, trip.TrackerEntryId, trip.Status, trip.Name, trip.RaceName,
+            trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate);
+}
+
+public sealed record CreateTripRequest(string? RaceId, Guid? TrackerEntryId, ManualRaceRequest? ManualRace,
+    string? Name, DateOnly? ArriveDate, DateOnly? DepartDate);
+public sealed record ManualRaceRequest(string? Name, string? City, DateOnly? RaceDate);
+public sealed record TripResponse(Guid Id, string? RaceId, Guid? TrackerEntryId, string Status, string Name,
+    string RaceName, string City, string? Country, DateOnly? RaceStartDate, DateOnly? RaceEndDate,
+    DateOnly ArriveDate, DateOnly DepartDate);
