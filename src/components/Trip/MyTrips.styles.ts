@@ -2,7 +2,6 @@ import { makeStyles } from "@fluentui/react-components";
 
 export const useMyTripsStyles = makeStyles({
   page: { minHeight: "100vh", backgroundColor: "#f8f6f1", color: "#0f2338" },
-  top: { borderBottom: "1px solid #e4e3de", backgroundColor: "#fff", padding: "20px 32px" },
   content: { maxWidth: "1000px", margin: "0 auto", padding: "40px 24px 80px" },
   back: { color: "#516478", fontSize: "13px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "8px", marginBottom: "36px" },
   eyebrow: { color: "#23664e", fontSize: "11px", fontWeight: 700, letterSpacing: ".18em", margin: "0 0 12px" },

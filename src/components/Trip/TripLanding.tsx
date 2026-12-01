@@ -3,7 +3,6 @@ import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { mergeClasses } from "@fluentui/react-components";
 import { ArrowLeft } from "lucide-react";
-import { Brand } from "../Brand/Brand";
 import { deleteTrip, getTrip, updateTrip } from "../../services/tripsService";
 import type { Trip } from "../../services/tripsService";
 import { formatRaceDate } from "../../services/raceDates";
@@ -73,7 +72,6 @@ export function TripLanding() {
 
   const raceDate = trip?.raceStartDate ? formatRaceDate(trip.raceStartDate, trip.raceEndDate) : "Date to be confirmed";
   return <div className={styles.page}>
-    <header className={styles.top}><Brand slate /></header>
     <main className={styles.content}>
       <Link to="/dashboard" className={styles.back}><ArrowLeft size={15} /> Back to overview</Link>
       {loading ? <p role="status">Loading your trip...</p> : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>

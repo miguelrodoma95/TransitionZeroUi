@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { AuthPage } from "../components/AuthPage/AuthPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "../components/PasswordReset/PasswordResetPage";
 import { AthleteOnboardingModal } from "../components/AthleteOnboardingModal/AthleteOnboardingModal";
@@ -9,6 +9,7 @@ import { RacePicker } from "../components/RacePicker/RacePicker";
 import { CreateTrip } from "../components/Trip/CreateTrip";
 import { TripLanding } from "../components/Trip/TripLanding";
 import { MyTrips } from "../components/Trip/MyTrips";
+import { AppShell } from "../components/AppShell/AppShell";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
 import { getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
@@ -84,19 +85,11 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-        <Route
-          path="/dashboard"
-          element={
-            getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
-              <Dashboard profile={profile} onSignOut={handleSignOut} onPlanRace={() => navigate("/races")} />
-            ) : (
-              <Navigate to="/sign-in" replace />
-            )
-          }
-        />
-        <Route
-          path="/races"
-          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
+        <Route element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
+          <AppShell profile={profile} onSignOut={handleSignOut}><Outlet /></AppShell>
+        ) : <Navigate to="/sign-in" replace />}>
+          <Route path="/dashboard" element={profile && <Dashboard profile={profile} onSignOut={handleSignOut} onPlanRace={() => navigate("/races")} />} />
+          <Route path="/races" element={
             <main className={styles.racePage}>
               <RacePicker variant="dashboard" onSelect={async (raceId, intent) => {
                 if (intent === "plan") {
@@ -107,26 +100,11 @@ export default function App() {
                 }
               }} />
             </main>
-          ) : <Navigate to="/sign-in" replace />}
-        />
-        <Route
-          path="/trips"
-          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
-            <MyTrips />
-          ) : <Navigate to="/sign-in" replace />}
-        />
-        <Route
-          path="/trips/new"
-          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
-            <CreateTrip />
-          ) : <Navigate to="/sign-in" replace />}
-        />
-        <Route
-          path="/trips/:id"
-          element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
-            <TripLanding />
-          ) : <Navigate to="/sign-in" replace />}
-        />
+          } />
+          <Route path="/trips" element={<MyTrips />} />
+          <Route path="/trips/new" element={<CreateTrip />} />
+          <Route path="/trips/:id" element={<TripLanding />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       {profile && !profile.onboardingCompleted && (

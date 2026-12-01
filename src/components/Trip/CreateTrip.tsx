@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { Brand } from "../Brand/Brand";
 import { getRace } from "../../services/raceCatalog";
 import type { RaceEvent } from "../../services/raceCatalog";
 import { formatRaceDate, raceMonths, shiftDate } from "../../services/raceDates";
@@ -84,7 +83,6 @@ export function CreateTrip() {
   };
 
   return <div className={styles.page}>
-    <header className={styles.top}><Brand slate /></header>
     <main className={styles.content}>
       <Link to={pastRace ? "/trips?tab=past" : "/races"} className={styles.back}><ArrowLeft size={15} /> {pastRace ? "Back to race history" : "Back to races"}</Link>
       <p className={styles.createEyebrow}>CREATE TRIP</p>
