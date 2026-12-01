@@ -12,6 +12,13 @@ export function saveProfile(displayName: string | null, disciplines: Discipline[
   }, true);
 }
 
+export function saveHomeAirport(profile: AthleteProfile, homeAirport: string): Promise<AthleteProfile> {
+  return request<AthleteProfile>("/api/profile", {
+    method: "PUT",
+    body: JSON.stringify({ displayName: profile.displayName, disciplines: profile.disciplines, homeAirport }),
+  }, true);
+}
+
 export function completeOnboarding(): Promise<AthleteProfile> {
   return request<AthleteProfile>("/api/profile/complete-onboarding", { method: "POST" }, true);
 }
