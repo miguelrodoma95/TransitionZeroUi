@@ -257,3 +257,19 @@ PATCH leaves omitted fields unchanged, and validates the merged result.
 The profile includes nullable `homeAirport`. PUT accepts it; omitting it
 preserves the existing value. A flight can optionally save a home airport
 for future departure prefills.
+
+## Itinerary
+
+Each owned trip has an `itinerary-items` collection at
+`/api/trips/{tripId}/itinerary-items`, with GET, POST, PATCH and DELETE.
+Dates must be within the trip's current arrival and departure dates; optional
+times use 24-hour `HH:mm`, with an end time no earlier than the start.
+The `race` tag is reserved for projected race anchors. PATCH validates the
+merged values, and deleting a trip cascades to its custom items.
+
+`GET /api/trips/{tripId}/timeline` combines custom items with travel, lodging,
+and dated race anchors. It includes every day in the trip window and extends
+to include anchors or previously saved items outside it. Within each day,
+untimed items precede timed items, then time sorts ascending. Equal times use
+race, lodging, segment, then custom kind order; custom ties use creation order,
+and anchor ties use source ID then kind. Anchor edits belong in Travel & Lodging.
