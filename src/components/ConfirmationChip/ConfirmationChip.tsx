@@ -5,6 +5,7 @@ const useStyles = makeStyles({
   chip: {
     display: "inline-flex",
     alignItems: "center",
+    justifySelf: "start",
     border: 0,
     borderRadius: "999px",
     padding: "5px 9px",
