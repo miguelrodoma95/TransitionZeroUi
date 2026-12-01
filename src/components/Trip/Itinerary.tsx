@@ -84,10 +84,11 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
 
   if (!timeline) return error ? <div role="alert">{error} <button type="button" className={styles.link} onClick={() => setRevision((value) => value + 1)}>Try again</button></div> : <p role="status">Loading itinerary...</p>;
   const allItems = timeline.days.flatMap((day) => day.items);
-  const next = allItems.find((item) => item.date >= localToday()) ?? allItems[0];
+  const next = allItems.find((item) => item.date >= localToday());
+  const summary = next ?? allItems[allItems.length - 1];
   if (overview) return <section className={mergeClasses(styles.panel, styles.travelSection)}>
     <div className={styles.sectionHeader}><h2>Itinerary</h2><Link className={styles.link} to={`/trips/${trip.id}/itinerary`}>View</Link></div>
-    <p className={styles.note}>{next ? `Next: ${next.title} · ${formatDate(next.date)}${next.startTime ? `, ${next.startTime}` : ""}` : "Nothing planned yet"}</p>
+    <p className={styles.note}>{summary ? `${next ? "Next" : "Last"}: ${summary.title} · ${formatDate(summary.date)}${summary.startTime ? `, ${summary.startTime}` : ""}` : "Nothing planned yet"}</p>
   </section>;
 
   const field = (label: string, name: keyof ItineraryInput, value: string | null | undefined, type = "text", required = false) =>
