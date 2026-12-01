@@ -102,7 +102,7 @@ export function AthleteOnboardingModal({ profile, onSave, onComplete, onDismiss 
             </div>
             <form className={styles.form} onSubmit={(event) => { void submit(event); }} noValidate>
               <div className={styles.field}>
-                <label htmlFor="display-name">Display name <span>OPTIONAL</span></label>
+                <label htmlFor="display-name">Display name (optional)</label>
                 <input autoFocus id="display-name" name="display-name" type="text" autoComplete="name"
                   placeholder="e.g. Alex Morgan" value={displayName}
                   onChange={(event) => { setDisplayName(event.target.value); setError(""); }} />
