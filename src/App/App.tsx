@@ -103,7 +103,8 @@ export default function App() {
           } />
           <Route path="/trips" element={<MyTrips />} />
           <Route path="/trips/new" element={<CreateTrip />} />
-          <Route path="/trips/:id" element={<TripLanding />} />
+          <Route path="/trips/:id" element={profile && <TripLanding profile={profile} onProfileChange={setProfile} />} />
+          <Route path="/trips/:id/travel" element={profile && <TripLanding profile={profile} onProfileChange={setProfile} travelTab />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

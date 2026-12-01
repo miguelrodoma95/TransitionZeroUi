@@ -39,6 +39,14 @@ try
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}", new { name = "Trip" })).StatusCode == HttpStatusCode.Unauthorized, "trip update authorization");
     Check((await client.DeleteAsync($"/api/trips/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, "trip delete authorization");
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.Unauthorized, "result authorization");
+    foreach (var collection in new[] { "travel", "lodging", "crew" })
+    {
+        var uri = $"/api/trips/{Guid.NewGuid()}/{collection}";
+        Check((await client.GetAsync(uri)).StatusCode == HttpStatusCode.Unauthorized, $"{collection} GET authorization");
+        Check((await client.PostAsJsonAsync(uri, new { })).StatusCode == HttpStatusCode.Unauthorized, $"{collection} POST authorization");
+        Check((await client.PatchAsJsonAsync($"{uri}/{Guid.NewGuid()}", new { })).StatusCode == HttpStatusCode.Unauthorized, $"{collection} PATCH authorization");
+        Check((await client.DeleteAsync($"{uri}/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, $"{collection} DELETE authorization");
+    }
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
     Check(all.Length == 74, "total count");
@@ -106,10 +114,106 @@ try
     }
     await TestProfile();
     await TestTrips();
+    await TestTravelDetails();
     Console.WriteLine("Passed: authorization, 74 total, 14 run, 10 featured, 3 London, combined filters, contract, dates, 404, 400.");
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
+
+    async Task TestTravelDetails()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        db.Users.AddRange(new ApplicationUser { Id = owner, UserName = owner, Email = $"{owner}@example.invalid" },
+            new ApplicationUser { Id = other, UserName = other, Email = $"{other}@example.invalid" });
+        await db.SaveChangesAsync();
+        client.DefaultRequestHeaders.Add("X-Test-User", owner);
+        try
+        {
+            var profile = await client.PutAsJsonAsync("/api/profile", new { displayName = "Athlete", disciplines = new[] { "run" }, homeAirport = " SFO " });
+            Check(profile.StatusCode == HttpStatusCode.OK && (await profile.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("homeAirport").GetString() == "SFO", "home airport saved");
+            await client.PutAsJsonAsync("/api/profile", new { displayName = "Athlete", disciplines = new[] { "run" } });
+            Check((await client.GetFromJsonAsync<JsonElement>("/api/profile")).GetProperty("homeAirport").GetString() == "SFO", "home airport preserved on older profile PUT");
+            async Task<Guid> NewTrip()
+            {
+                var response = await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Test", city = "Chicago", raceDate = "2027-02-11" } });
+                Check(response.StatusCode == HttpStatusCode.Created, "create travel test trip");
+                return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            }
+            var trip = await NewTrip();
+            var anotherTrip = await NewTrip();
+            var root = $"/api/trips/{trip}";
+            var flight = new { type = "flight", carrier = "Air", number = "123", fromLocation = "SFO", toLocation = "ORD", departAt = "2027-02-10T08:05:00", arriveAt = "2027-02-10T14:00:00", confirmationCode = "ABC" };
+            var flightResponse = await client.PostAsJsonAsync($"{root}/travel", flight);
+            var flightBody = await flightResponse.Content.ReadFromJsonAsync<JsonElement>();
+            string[] flightFields = ["id", "tripId", "type", "carrier", "number", "fromLocation", "toLocation", "departAt", "arriveAt", "confirmationCode"];
+            Check(flightResponse.StatusCode == HttpStatusCode.Created && flightBody.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(flightFields.Order()) &&
+                flightBody.GetProperty("departAt").GetString() == flight.departAt, "flight DTO and wall-clock preservation");
+            var flightId = flightBody.GetProperty("id").GetGuid();
+            var early = await client.PostAsJsonAsync($"{root}/travel", new { type = "train", fromLocation = "A", toLocation = "B", departAt = "2027-02-09T08:00:00", arriveAt = "2027-02-09T08:00:00" });
+            Check(early.StatusCode == HttpStatusCode.Created && (await GetArray($"{root}/travel"))[0].GetProperty("type").GetString() == "train", "travel sorted");
+            Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { toLocation = "MDW" })).StatusCode == HttpStatusCode.OK, "travel partial update");
+            Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { arriveAt = "2027-02-10T07:00:00" })).StatusCode == HttpStatusCode.BadRequest, "travel merged date rule");
+            Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { departAt = "2027-02-10T15:00:00" })).StatusCode == HttpStatusCode.BadRequest, "travel merged departure rule");
+            Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { fromLocation = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "travel null required");
+            Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { confirmationCode = (string?)null })).StatusCode == HttpStatusCode.OK, "travel optional null");
+            Check((await client.PostAsJsonAsync($"{root}/travel", new { type = "ship", fromLocation = "A", toLocation = "B", departAt = flight.departAt, arriveAt = flight.arriveAt })).StatusCode == HttpStatusCode.BadRequest, "invalid travel type");
+            Check((await client.PostAsJsonAsync($"{root}/travel", new { type = "flight", fromLocation = "A", toLocation = "B", departAt = "2027-02-10T08:05:00Z", arriveAt = flight.arriveAt })).StatusCode == HttpStatusCode.BadRequest, "timezone rejected");
+            var hotel = await client.PostAsJsonAsync($"{root}/lodging", new { name = "Hotel", address = "Street", checkIn = "2027-02-10", checkOut = "2027-02-12", freeCancellationUntil = "2027-02-01", confirmationCode = "XYZ" });
+            var hotelBody = await hotel.Content.ReadFromJsonAsync<JsonElement>();
+            string[] hotelFields = ["id", "tripId", "name", "address", "checkIn", "checkOut", "freeCancellationUntil", "confirmationCode"];
+            Check(hotel.StatusCode == HttpStatusCode.Created && hotelBody.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(hotelFields.Order()), "lodging DTO");
+            var hotelId = hotelBody.GetProperty("id").GetGuid();
+            Check((await client.PostAsJsonAsync($"{root}/lodging", new { name = "Earlier", checkIn = "2027-02-09", checkOut = "2027-02-10" })).StatusCode == HttpStatusCode.Created &&
+                (await GetArray($"{root}/lodging"))[0].GetProperty("name").GetString() == "Earlier", "lodging sorted");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{hotelId}", new { address = "New" })).StatusCode == HttpStatusCode.OK, "lodging partial update");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{hotelId}", new { checkOut = "2027-02-10" })).StatusCode == HttpStatusCode.BadRequest, "lodging merged date rule");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{hotelId}", new { checkIn = "2027-02-12" })).StatusCode == HttpStatusCode.BadRequest, "lodging merged check-in rule");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{hotelId}", new { name = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "lodging null required");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{hotelId}", new { freeCancellationUntil = (string?)null })).StatusCode == HttpStatusCode.OK, "lodging optional null");
+            var crewResponse = await client.PostAsJsonAsync($"{root}/crew", new { name = "  Alex  " });
+            var crewBody = await crewResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(crewResponse.StatusCode == HttpStatusCode.Created && crewBody.GetProperty("name").GetString() == "Alex" &&
+                crewBody.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(new[] { "id", "tripId", "name" }.Order()), "crew DTO");
+            var crewId = crewBody.GetProperty("id").GetGuid();
+            Check((await client.PostAsJsonAsync($"{root}/crew", new { name = "Blake" })).StatusCode == HttpStatusCode.Created &&
+                (await GetArray($"{root}/crew")).Select(x => x.GetProperty("name").GetString()).SequenceEqual(new[] { "Alex", "Blake" }), "crew creation order");
+            Check((await client.PatchAsJsonAsync($"{root}/crew/{crewId}", new { name = " Sam " })).StatusCode == HttpStatusCode.OK, "crew update");
+            Check((await client.PatchAsJsonAsync($"{root}/crew/{crewId}", new { name = (string?)null })).StatusCode == HttpStatusCode.BadRequest &&
+                (await client.PostAsJsonAsync($"{root}/crew", new { name = "  " })).StatusCode == HttpStatusCode.BadRequest, "crew validation");
+            foreach (var (collection, childId) in new[] { ("travel", flightId), ("lodging", hotelId), ("crew", crewId) })
+            {
+                var wrong = $"/api/trips/{anotherTrip}/{collection}/{childId}";
+                Check((await client.PatchAsJsonAsync(wrong, new { name = "X" })).StatusCode == HttpStatusCode.NotFound, $"{collection} wrong trip patch");
+                Check((await client.DeleteAsync(wrong)).StatusCode == HttpStatusCode.NotFound, $"{collection} wrong trip delete");
+                client.DefaultRequestHeaders.Remove("X-Test-User"); client.DefaultRequestHeaders.Add("X-Test-User", other);
+                Check((await client.GetAsync($"{root}/{collection}")).StatusCode == HttpStatusCode.NotFound, $"{collection} wrong owner GET");
+                Check((await client.PostAsJsonAsync($"{root}/{collection}", new { name = "X" })).StatusCode == HttpStatusCode.NotFound, $"{collection} wrong owner POST");
+                Check((await client.PatchAsJsonAsync($"{root}/{collection}/{childId}", new { name = "X" })).StatusCode == HttpStatusCode.NotFound, $"{collection} wrong owner PATCH");
+                Check((await client.DeleteAsync($"{root}/{collection}/{childId}")).StatusCode == HttpStatusCode.NotFound, $"{collection} wrong owner DELETE");
+                client.DefaultRequestHeaders.Remove("X-Test-User"); client.DefaultRequestHeaders.Add("X-Test-User", owner);
+                Check((await client.DeleteAsync($"{root}/{collection}/{childId}")).StatusCode == HttpStatusCode.NoContent &&
+                    (await GetArray($"{root}/{collection}")).All(x => x.GetProperty("id").GetGuid() != childId), $"{collection} delete");
+            }
+            Check((await client.DeleteAsync(root)).StatusCode == HttpStatusCode.NoContent, "delete trip with travel details");
+            db.ChangeTracker.Clear();
+            Check(!await db.TravelSegments.AnyAsync(x => x.TripId == trip) &&
+                !await db.Lodgings.AnyAsync(x => x.TripId == trip) &&
+                !await db.CrewMembers.AnyAsync(x => x.TripId == trip), "travel lodging crew cascades");
+            Console.WriteLine("Passed: travel, lodging, crew auth, DTOs, order, PATCH validation, ownership, delete and cascades; home airport.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner || t.UserId == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner || u.Id == other).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
 
     async Task TestTrips()
     {

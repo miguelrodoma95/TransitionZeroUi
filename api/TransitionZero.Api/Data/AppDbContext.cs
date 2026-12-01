@@ -10,6 +10,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UserDiscipline> UserDisciplines => Set<UserDiscipline>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<TrackerEntry> TrackerEntries => Set<TrackerEntry>();
+    public DbSet<TravelSegment> TravelSegments => Set<TravelSegment>();
+    public DbSet<Lodging> Lodgings => Set<Lodging>();
+    public DbSet<CrewMember> CrewMembers => Set<CrewMember>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -39,6 +42,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(item => item.TrackerEntryId).IsUnique()
                 .HasFilter("[TrackerEntryId] IS NOT NULL");
+        });
+        builder.Entity<TravelSegment>().HasOne(item => item.Trip).WithMany()
+            .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<Lodging>().HasOne(item => item.Trip).WithMany()
+            .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<CrewMember>(entity =>
+        {
+            entity.HasOne(item => item.Trip).WithMany()
+                .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(item => item.CreationOrder).UseIdentityColumn();
         });
     }
 }
