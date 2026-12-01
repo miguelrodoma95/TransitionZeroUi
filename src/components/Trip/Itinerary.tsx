@@ -1,0 +1,127 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { mergeClasses } from "@fluentui/react-components";
+import { getAuthErrorMessage } from "../../services/authService";
+import { deleteItineraryItem, getTimeline, saveItineraryItem } from "../../services/itineraryService";
+import type { ItineraryInput, Timeline, TimelineItem, UserTag } from "../../services/itineraryService";
+import type { Trip } from "../../services/tripsService";
+import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
+import { localToday } from "./tripDates";
+import { useTripStyles } from "./Trip.styles";
+
+const tags: { value: UserTag; label: string }[] = [
+  { value: "travel", label: "Travel" }, { value: "lodging", label: "Lodging" },
+  { value: "packet-pickup", label: "Packet pickup" }, { value: "gear-check", label: "Gear check" },
+  { value: "dining", label: "Dining" }, { value: "tourism", label: "Tourism" },
+  { value: "spectator-spot", label: "Spectator spot" },
+];
+
+function formatDate(value: string, year = false) {
+  const [y, m, d] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][date.getUTCDay()]} ${d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}${year ? ` ${y}` : ""}`;
+}
+function optional(value: FormDataEntryValue | null) { return String(value ?? "").trim() || null; }
+function tagLabel(tag: UserTag | "race") { return tag === "race" ? "Race" : tags.find((entry) => entry.value === tag)?.label; }
+
+type Editing = { date: string; item?: TimelineItem };
+
+export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean }) {
+  const styles = useTripStyles();
+  const navigate = useNavigate();
+  const [timeline, setTimeline] = useState<Timeline | null>(null);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setTimeline(null); setError("");
+    getTimeline(trip.id, controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setTimeline(value); })
+      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(getAuthErrorMessage(failure)); });
+    return () => controller.abort();
+  }, [trip.id, trip.arriveDate, trip.departDate, revision]);
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editing || busy) return;
+    const form = new FormData(event.currentTarget);
+    const tagValue = optional(form.get("tag"));
+    const tag = tags.find((entry) => entry.value === tagValue)?.value ?? null;
+    if (tagValue !== null && tag === null) {
+      setError("Select a valid tag.");
+      return;
+    }
+    const input: ItineraryInput = {
+      title: String(form.get("title") ?? ""), date: String(form.get("date") ?? ""),
+      startTime: optional(form.get("startTime")), endTime: optional(form.get("endTime")),
+      tag, location: optional(form.get("location")), details: optional(form.get("details")),
+    };
+    if (input.endTime && (!input.startTime || input.endTime < input.startTime)) {
+      setError("End time requires a start time and must not be earlier than it.");
+      return;
+    }
+    setBusy(true); setError("");
+    try {
+      await saveItineraryItem(trip.id, input, editing.item?.sourceId ?? undefined);
+      setEditing(null); setRevision((value) => value + 1);
+    } catch (failure: unknown) { setError(getAuthErrorMessage(failure)); }
+    finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!confirming || busy) return;
+    setBusy(true); setError("");
+    try {
+      await deleteItineraryItem(trip.id, confirming);
+      setConfirming(null); setRevision((value) => value + 1);
+    } catch (failure: unknown) { setError(getAuthErrorMessage(failure)); }
+    finally { setBusy(false); }
+  };
+
+  if (!timeline) return error ? <div role="alert">{error} <button type="button" className={styles.link} onClick={() => setRevision((value) => value + 1)}>Try again</button></div> : <p role="status">Loading itinerary...</p>;
+  const allItems = timeline.days.flatMap((day) => day.items);
+  const next = allItems.find((item) => item.date >= localToday()) ?? allItems[0];
+  if (overview) return <section className={mergeClasses(styles.panel, styles.travelSection)}>
+    <div className={styles.sectionHeader}><h2>Itinerary</h2><Link className={styles.link} to={`/trips/${trip.id}/itinerary`}>View</Link></div>
+    <p className={styles.note}>{next ? `Next: ${next.title} · ${formatDate(next.date)}${next.startTime ? `, ${next.startTime}` : ""}` : "Nothing planned yet"}</p>
+  </section>;
+
+  const field = (label: string, name: keyof ItineraryInput, value: string | null | undefined, type = "text", required = false) =>
+    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label><input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} min={type === "date" ? trip.arriveDate : undefined} max={type === "date" ? trip.departDate : undefined} /></div>;
+  const form = (edit: Editing) => <form key={edit.item?.sourceId ?? `new-${edit.date}`} className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void save(event); }}>
+    {field("Title", "title", edit.item?.title, "text", true)}
+    {field("Date", "date", edit.item?.date ?? edit.date, "date", true)}
+    <div className={styles.dateFields}>{field("Start time (optional)", "startTime", edit.item?.startTime, "time")}{field("End time (optional)", "endTime", edit.item?.endTime, "time")}</div>
+    <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><select className={styles.select} id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""}><option value="">No tag</option>{tags.map((tag) => <option key={tag.value} value={tag.value}>{tag.label}</option>)}</select></div>
+    {field("Location (optional)", "location", edit.item?.location)}
+    <div className={styles.field}><label htmlFor="itinerary-details">Details (optional)</label><textarea id="itinerary-details" name="details" defaultValue={edit.item?.details ?? ""} /></div>
+    <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => { setEditing(null); setError(""); }}>Cancel</button></div>
+  </form>;
+
+  return <div className={styles.itinerary}>
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {timeline.days.map((day) => <section key={day.date} className={mergeClasses(styles.panel, styles.itineraryDay)}>
+      <div className={styles.sectionHeader}><div className={styles.itineraryTitle}><h2>{formatDate(day.date, true)}</h2>{day.items.some((item) => item.kind === "race") && <span className={styles.dayMarker}>Race day</span>}</div><button type="button" className={styles.link} onClick={() => { setEditing({ date: day.date }); setConfirming(null); setError(""); }}>+ Add</button></div>
+      {day.items.map((item) => {
+        const anchor = item.kind !== "custom" && item.kind !== "race";
+        const id = item.sourceId;
+        return <div key={`${item.kind}-${id ?? "race"}`} className={mergeClasses(styles.itineraryRow, anchor && styles.anchorRow)} onClick={(event) => {
+          if (anchor && !(event.target as HTMLElement).closest("a, button")) navigate(`/trips/${trip.id}/travel`);
+        }}>
+          {item.startTime && <span className={styles.itineraryTime}>{item.startTime}{item.endTime && ` – ${item.endTime}`}</span>}
+          <div className={styles.itineraryTitle}>{anchor ? <Link className={styles.link} to={`/trips/${trip.id}/travel`}>{item.title}</Link> : <strong>{item.title}</strong>}{item.tag && <span className={mergeClasses(styles.pill, item.tag === "race" && styles.racePill)}>{tagLabel(item.tag)}</span>}</div>
+          {item.location && <p>{item.location}</p>}{item.details && <p>{item.details}</p>}{item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}
+          {item.kind === "custom" && id && (confirming === id
+            ? <div className={styles.actions}><span>Delete this entry?</span><button type="button" className={styles.deleteLink} disabled={busy} onClick={() => { void remove(); }}>Delete</button><button type="button" className={styles.link} disabled={busy} onClick={() => setConfirming(null)}>Cancel</button></div>
+            : <div className={styles.actions}><button type="button" className={styles.link} onClick={() => { setEditing({ date: day.date, item }); setConfirming(null); setError(""); }}>Edit</button><button type="button" className={styles.deleteLink} onClick={() => { setConfirming(id); setEditing(null); setError(""); }}>Remove</button></div>)}
+          {editing?.item?.sourceId === id && editing.item?.kind === "custom" && form(editing)}
+        </div>;
+      })}
+      {editing?.date === day.date && !editing.item && form(editing)}
+    </section>)}
+  </div>;
+}
