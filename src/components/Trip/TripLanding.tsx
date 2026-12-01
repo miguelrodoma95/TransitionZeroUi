@@ -11,10 +11,11 @@ import { useTripStyles } from "./Trip.styles";
 import { localToday } from "./tripDates";
 import { TripResultPrompt } from "./TripResultPrompt";
 import { TravelDetails } from "./TravelDetails";
+import { Itinerary } from "./Itinerary";
 import type { AthleteProfile } from "../../types";
 
-export function TripLanding({ profile, onProfileChange, travelTab = false }: {
-  profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void; travelTab?: boolean;
+export function TripLanding({ profile, onProfileChange, travelTab = false, itineraryTab = false }: {
+  profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void; travelTab?: boolean; itineraryTab?: boolean;
 }) {
   const styles = useTripStyles();
   const navigate = useNavigate();
@@ -106,11 +107,13 @@ export function TripLanding({ profile, onProfileChange, travelTab = false }: {
             </div>
           </form>}
           <nav className={styles.tabs} aria-label="Trip sections">
-            <Link to={`/trips/${trip.id}`} aria-current={!travelTab ? "page" : undefined}>Overview</Link>
+            <Link to={`/trips/${trip.id}`} aria-current={!travelTab && !itineraryTab ? "page" : undefined}>Overview</Link>
             <Link to={`/trips/${trip.id}/travel`} aria-current={travelTab ? "page" : undefined}>Travel &amp; Lodging</Link>
+            <Link to={`/trips/${trip.id}/itinerary`} aria-current={itineraryTab ? "page" : undefined}>Itinerary</Link>
           </nav>
-          <TravelDetails tripId={trip.id} overview={!travelTab} profile={profile} onProfileChange={onProfileChange} />
-          {!travelTab && <section className={mergeClasses(styles.panel, styles.keyDates)} aria-labelledby="key-dates-title">
+          {!itineraryTab && <TravelDetails tripId={trip.id} overview={!travelTab} profile={profile} onProfileChange={onProfileChange} />}
+          {!travelTab && <Itinerary trip={trip} overview={!itineraryTab} />}
+          {!travelTab && !itineraryTab && <section className={mergeClasses(styles.panel, styles.keyDates)} aria-labelledby="key-dates-title">
             <div className={styles.sectionHeader}><h2 id="key-dates-title">Key Dates</h2></div>
             <div className={styles.strip}>
               <div><span className={styles.stripLabel}>Arrive</span><strong>{formatRaceDate(trip.arriveDate, null)}</strong></div>
@@ -118,7 +121,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false }: {
               <div><span className={styles.stripLabel}>Depart</span><strong>{formatRaceDate(trip.departDate, null)}</strong></div>
             </div>
           </section>}
-          {!travelTab && <div className={styles.deleteArea}>
+          {!travelTab && !itineraryTab && <div className={styles.deleteArea}>
             {confirmingDelete ? <>
               <p>Delete this trip? This can't be undone.{trip.status === "ballot-pending" && " Your tracker entry is kept."}</p>
               <div className={styles.actions}>

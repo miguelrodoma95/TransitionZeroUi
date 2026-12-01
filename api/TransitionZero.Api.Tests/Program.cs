@@ -39,7 +39,8 @@ try
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}", new { name = "Trip" })).StatusCode == HttpStatusCode.Unauthorized, "trip update authorization");
     Check((await client.DeleteAsync($"/api/trips/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, "trip delete authorization");
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.Unauthorized, "result authorization");
-    foreach (var collection in new[] { "travel", "lodging", "crew" })
+    Check((await client.GetAsync($"/api/trips/{Guid.NewGuid()}/timeline")).StatusCode == HttpStatusCode.Unauthorized, "timeline authorization");
+    foreach (var collection in new[] { "travel", "lodging", "crew", "itinerary-items" })
     {
         var uri = $"/api/trips/{Guid.NewGuid()}/{collection}";
         Check((await client.GetAsync(uri)).StatusCode == HttpStatusCode.Unauthorized, $"{collection} GET authorization");
@@ -115,10 +116,135 @@ try
     await TestProfile();
     await TestTrips();
     await TestTravelDetails();
+    await TestItinerary();
     Console.WriteLine("Passed: authorization, 74 total, 14 run, 10 featured, 3 London, combined filters, contract, dates, 404, 400.");
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
+
+    async Task TestItinerary()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        db.Users.AddRange(new ApplicationUser { Id = owner, UserName = owner, Email = $"{owner}@example.invalid" },
+            new ApplicationUser { Id = other, UserName = other, Email = $"{other}@example.invalid" });
+        await db.SaveChangesAsync();
+        client.DefaultRequestHeaders.Add("X-Test-User", owner);
+        try
+        {
+            async Task<Guid> NewTrip()
+            {
+                var response = await client.PostAsJsonAsync("/api/trips", new {
+                    manualRace = new { name = "Chicago Race", city = "Chicago", raceDate = "2027-02-12" },
+                    arriveDate = "2027-02-10", departDate = "2027-02-14"
+                });
+                Check(response.StatusCode == HttpStatusCode.Created, "itinerary test trip");
+                return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            }
+            var trip = await NewTrip();
+            var anotherTrip = await NewTrip();
+            var root = $"/api/trips/{trip}";
+            var path = $"{root}/itinerary-items";
+            foreach (var invalid in new object[] {
+                new { title = "Before", date = "2027-02-09" }, new { title = "After", date = "2027-02-15" },
+                new { title = "Race", date = "2027-02-10", tag = "race" },
+                new { title = "End", date = "2027-02-10", endTime = "12:00" },
+                new { title = "Earlier", date = "2027-02-10", startTime = "14:00", endTime = "13:59" },
+                new { title = "Bad time", date = "2027-02-10", startTime = "24:00" },
+                new { title = " ", date = "2027-02-10" }
+            })
+                Check((await client.PostAsJsonAsync(path, invalid)).StatusCode == HttpStatusCode.BadRequest, "itinerary invalid input");
+            var created = await client.PostAsJsonAsync(path, new {
+                title = "Packet pickup", date = "2027-02-10", startTime = "14:00", endTime = "16:00",
+                tag = "packet-pickup", location = "Expo", details = "Bring ID"
+            });
+            var item = await created.Content.ReadFromJsonAsync<JsonElement>();
+            string[] itemFields = ["id", "tripId", "title", "date", "startTime", "endTime", "tag", "location", "details", "creationOrder"];
+            Check(created.StatusCode == HttpStatusCode.Created && item.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(itemFields.Order()) &&
+                item.GetProperty("title").GetString() == "Packet pickup", "itinerary create DTO");
+            var id = item.GetProperty("id").GetGuid();
+            Check((await client.PostAsJsonAsync(path, new { title = "Untimed", date = "2027-02-10" })).StatusCode == HttpStatusCode.Created, "untimed item");
+            Check((await client.PostAsJsonAsync(path, new { title = "Same time", date = "2027-02-10", startTime = "14:00" })).StatusCode == HttpStatusCode.Created, "same time item");
+            Check((await client.PostAsJsonAsync(path, new { title = "Race note", date = "2027-02-12" })).StatusCode == HttpStatusCode.Created, "race day note");
+            Check((await GetArray(path)).Select(x => x.GetProperty("title").GetString()).SequenceEqual(new[] { "Untimed", "Packet pickup", "Same time", "Race note" }), "item ordering");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { startTime = "17:00" })).StatusCode == HttpStatusCode.BadRequest, "merged time validation");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { endTime = (string?)null, startTime = "17:00" })).StatusCode == HttpStatusCode.OK, "partial update and nullable field");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { tag = "race" })).StatusCode == HttpStatusCode.BadRequest, "patch race tag rejected");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { date = "2027-02-15" })).StatusCode == HttpStatusCode.BadRequest, "patch window validation");
+            Check((await GetArray(path)).Select(x => x.GetProperty("title").GetString()).SequenceEqual(new[] { "Untimed", "Same time", "Packet pickup", "Race note" }), "updated order");
+
+            var flight = await client.PostAsJsonAsync($"{root}/travel", new { type = "flight", fromLocation = "SFO", toLocation = "ORD",
+                departAt = "2027-02-10T08:00:00", arriveAt = "2027-02-11T01:00:00", confirmationCode = "ABC" });
+            Check(flight.StatusCode == HttpStatusCode.Created, "timeline flight");
+            var hotel = await client.PostAsJsonAsync($"{root}/lodging", new { name = "Hotel", checkIn = "2027-02-10", checkOut = "2027-02-14", confirmationCode = "XYZ" });
+            Check(hotel.StatusCode == HttpStatusCode.Created, "timeline lodging");
+            Check((await client.PostAsJsonAsync($"{root}/lodging", new { name = "Race Hotel", checkIn = "2027-02-12", checkOut = "2027-02-13" })).StatusCode == HttpStatusCode.Created, "race day lodging");
+            Check((await client.PostAsJsonAsync($"{root}/travel", new { type = "train", fromLocation = "A", toLocation = "B", departAt = "2027-02-09T10:00:00", arriveAt = "2027-02-09T11:00:00" })).StatusCode == HttpStatusCode.Created, "timeline outside window");
+            var timeline = await client.GetFromJsonAsync<JsonElement>($"{root}/timeline");
+            var days = timeline.GetProperty("days").EnumerateArray().ToArray();
+            Check(days.Select(x => x.GetProperty("date").GetString()).SequenceEqual(new[] { "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13", "2027-02-14" }), "timeline days including extended and empty");
+            var items = days[1].GetProperty("items").EnumerateArray().ToArray();
+            Check(items.Select(x => x.GetProperty("kind").GetString()).SequenceEqual(new[] { "lodging-checkin", "custom", "segment", "custom", "custom" }), "timeline merged order");
+            var projectedFlight = items.Single(x => x.GetProperty("kind").GetString() == "segment");
+            string[] timelineFields = ["kind", "sourceId", "title", "date", "startTime", "endTime", "endDate", "tag", "location", "details", "confirmationCode"];
+            Check(projectedFlight.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(timelineFields.Order()) &&
+                projectedFlight.GetProperty("title").GetString() == "Flight · SFO → ORD" &&
+                projectedFlight.GetProperty("tag").GetString() == "travel" &&
+                projectedFlight.GetProperty("startTime").GetString() == "08:00" &&
+                projectedFlight.GetProperty("endTime").GetString() == "01:00" &&
+                projectedFlight.GetProperty("endDate").GetString() == "2027-02-11" &&
+                projectedFlight.GetProperty("confirmationCode").GetString() == "ABC", "flight projection");
+            Check(items[0].GetProperty("title").GetString() == "Check in · Hotel" && items[0].GetProperty("confirmationCode").GetString() == "XYZ", "check-in projection");
+            var checkout = days[5].GetProperty("items")[0];
+            Check(checkout.GetProperty("kind").GetString() == "lodging-checkout" && checkout.GetProperty("title").GetString() == "Check out · Hotel" &&
+                checkout.GetProperty("confirmationCode").ValueKind == JsonValueKind.Null, "checkout projection");
+            var race = days[3].GetProperty("items")[0];
+            Check(race.GetProperty("kind").GetString() == "race" && race.GetProperty("tag").GetString() == "race" &&
+                race.GetProperty("sourceId").ValueKind == JsonValueKind.Null && race.GetProperty("title").GetString() == "Chicago Race", "race projection");
+            Check(days[3].GetProperty("items").EnumerateArray().Select(x => x.GetProperty("kind").GetString())
+                .SequenceEqual(new[] { "race", "lodging-checkin", "custom" }), "race day untimed order");
+            Check(days[2].GetProperty("items").GetArrayLength() == 0, "empty days");
+            Check((await client.PatchAsJsonAsync(root, new { arriveDate = "2027-02-11" })).StatusCode == HttpStatusCode.OK, "change trip window");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { title = "Outside current window" })).StatusCode == HttpStatusCode.BadRequest, "current window on patch");
+            var extended = await client.GetFromJsonAsync<JsonElement>($"{root}/timeline");
+            Check(extended.GetProperty("days").EnumerateArray().Any(day => day.GetProperty("date").GetString() == "2027-02-10" &&
+                day.GetProperty("items").EnumerateArray().Any(x => x.GetProperty("sourceId").ValueKind == JsonValueKind.String && x.GetProperty("sourceId").GetGuid() == id)), "previous item outside window remains visible");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{anotherTrip}/itinerary-items/{id}", new { title = "X" })).StatusCode == HttpStatusCode.NotFound &&
+                (await client.DeleteAsync($"/api/trips/{anotherTrip}/itinerary-items/{id}")).StatusCode == HttpStatusCode.NotFound, "wrong trip child");
+            client.DefaultRequestHeaders.Remove("X-Test-User"); client.DefaultRequestHeaders.Add("X-Test-User", other);
+            Check((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound &&
+                (await client.PostAsJsonAsync(path, new { title = "X", date = "2027-02-10" })).StatusCode == HttpStatusCode.NotFound &&
+                (await client.PatchAsJsonAsync($"{path}/{id}", new { title = "X" })).StatusCode == HttpStatusCode.NotFound &&
+                (await client.DeleteAsync($"{path}/{id}")).StatusCode == HttpStatusCode.NotFound &&
+                (await client.GetAsync($"{root}/timeline")).StatusCode == HttpStatusCode.NotFound, "itinerary ownership");
+            client.DefaultRequestHeaders.Remove("X-Test-User"); client.DefaultRequestHeaders.Add("X-Test-User", owner);
+            Check((await client.DeleteAsync($"{path}/{id}")).StatusCode == HttpStatusCode.NoContent &&
+                (await GetArray(path)).All(x => x.GetProperty("id").GetGuid() != id), "itinerary delete");
+
+            var undatedRace = all.First(x => x.GetProperty("nextDate").ValueKind == JsonValueKind.Null && x.GetProperty("entryType").GetString() == "open");
+            var undated = await client.PostAsJsonAsync("/api/trips", new { raceId = undatedRace.GetProperty("id").GetString(), arriveDate = "2027-02-10", departDate = "2027-02-14" });
+            Check(undated.StatusCode == HttpStatusCode.Created, "month-only trip");
+            var undatedId = (await undated.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            var undatedTimeline = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{undatedId}/timeline");
+            Check(undatedTimeline.GetProperty("days").EnumerateArray().All(day =>
+                day.GetProperty("items").EnumerateArray().All(x => x.GetProperty("kind").GetString() != "race")), "month-only has no race anchor");
+            Check((await client.DeleteAsync(root)).StatusCode == HttpStatusCode.NoContent, "delete trip with itinerary");
+            db.ChangeTracker.Clear();
+            Check(!await db.ItineraryItems.AnyAsync(x => x.TripId == trip), "itinerary cascade");
+            Console.WriteLine("Passed: itinerary CRUD, validation, ownership, timeline projections, sorting, empty days and cascade.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner || t.UserId == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner || u.Id == other).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
 
     async Task TestTravelDetails()
     {

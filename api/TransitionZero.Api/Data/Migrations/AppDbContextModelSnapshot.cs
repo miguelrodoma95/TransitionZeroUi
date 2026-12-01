@@ -255,6 +255,50 @@ namespace TransitionZero.Api.Data.Migrations
                     b.ToTable("CrewMembers");
                 });
 
+            modelBuilder.Entity("TransitionZero.Api.Data.ItineraryItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("CreationOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CreationOrder"));
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EndTime")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Location")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("StartTime")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Tag")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("ItineraryItems");
+                });
+
             modelBuilder.Entity("TransitionZero.Api.Data.Lodging", b =>
                 {
                     b.Property<Guid>("Id")
@@ -568,6 +612,17 @@ namespace TransitionZero.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("TransitionZero.Api.Data.CrewMember", b =>
+                {
+                    b.HasOne("TransitionZero.Api.Data.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TransitionZero.Api.Data.ItineraryItem", b =>
                 {
                     b.HasOne("TransitionZero.Api.Data.Trip", "Trip")
                         .WithMany()
