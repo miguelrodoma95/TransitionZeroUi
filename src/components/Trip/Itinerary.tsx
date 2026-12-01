@@ -84,7 +84,13 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
 
   if (!timeline) return error ? <div role="alert">{error} <button type="button" className={styles.link} onClick={() => setRevision((value) => value + 1)}>Try again</button></div> : <p role="status">Loading itinerary...</p>;
   const allItems = timeline.days.flatMap((day) => day.items);
-  const next = allItems.find((item) => item.date >= localToday());
+  const today = localToday();
+  const next = allItems.reduce<TimelineItem | undefined>((best, item) => {
+    if (item.date < today) return best;
+    if (!best) return item;
+    if (item.date !== best.date) return item.date < best.date ? item : best;
+    return (item.startTime ?? "24:00") < (best.startTime ?? "24:00") ? item : best;
+  }, undefined);
   const summary = next ?? allItems[allItems.length - 1];
   if (overview) return <section className={mergeClasses(styles.panel, styles.travelSection)}>
     <div className={styles.sectionHeader}><h2>Itinerary</h2><Link className={styles.link} to={`/trips/${trip.id}/itinerary`}>View</Link></div>
