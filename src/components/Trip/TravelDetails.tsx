@@ -6,6 +6,7 @@ import { saveHomeAirport } from "../../services/profileService";
 import { deleteItem, getCrew, getLodging, getTravel, saveItem } from "../../services/travelService";
 import type { CrewMember, Lodging, LodgingInput, TravelInput, TravelSegment } from "../../services/travelService";
 import type { AthleteProfile } from "../../types";
+import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { useTripStyles } from "./Trip.styles";
 
 type Collections = { travel: TravelSegment[]; lodging: Lodging[]; crew: CrewMember[] };
@@ -139,15 +140,15 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
       <div className={styles.rows}>{data.travel.map((item) => <div key={item.id} className={styles.row}>
         <strong>{capitalize(item.type)}{item.carrier && ` · ${item.carrier}`}{item.number && ` ${item.number}`}</strong>
         <p>{item.fromLocation} → {item.toLocation}</p><p>{formatDateTime(item.departAt)} → {formatDateTime(item.arriveAt)}</p>
-        {item.confirmationCode && <p>Confirmation: {item.confirmationCode}</p>}{controls("travel", item.id)}
+        {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{controls("travel", item.id)}
       </div>)}</div>
       {editing?.collection === "travel" && <form key={editing.id ?? "new-travel"} className={`${styles.fields} ${styles.editForm}`} onSubmit={(event) => { void save(event); }}>
         <div className={styles.field}><label htmlFor="travel-type">Type</label><select className={styles.select} id="travel-type" value={type} onChange={(event) => setType(event.target.value as TravelInput["type"])}><option value="flight">Flight</option><option value="train">Train</option><option value="drive">Drive</option></select></div>
-        {type !== "drive" && <div className={styles.dateFields}>{field("Carrier", "carrier", travelItem?.carrier)}{field("Number", "number", travelItem?.number)}</div>}
+        {type !== "drive" && <div className={styles.dateFields}>{field("Carrier (optional)", "carrier", travelItem?.carrier)}{field("Number (optional)", "number", travelItem?.number)}</div>}
         <div className={styles.dateFields}><div className={styles.field}><label htmlFor="travel-from">From</label><input id="travel-from" name="fromLocation" required value={fromLocation} onChange={(event) => setFromLocation(event.target.value)} /></div>{field("To", "toLocation", travelItem?.toLocation, "text", true)}</div>
         <div className={styles.dateFields}>{field("Depart", "departAt", travelItem?.departAt, "datetime-local", true)}{field("Arrive", "arriveAt", travelItem?.arriveAt, "datetime-local", true)}</div>
-        {field("Confirmation code", "confirmationCode", travelItem?.confirmationCode)}
-        {type === "flight" && !editing.id && profile.homeAirport === null && field("Home airport — we'll prefill departures", "homeAirport", "")}
+        {field("Confirmation code (optional)", "confirmationCode", travelItem?.confirmationCode)}
+        {type === "flight" && !editing.id && profile.homeAirport === null && field("Home airport (optional) — we'll prefill departures", "homeAirport", "")}
         {formActions}
       </form>}
     </section>
@@ -156,12 +157,12 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
       {!data.lodging.length && <p className={styles.note}>No lodging added yet.</p>}
       <div className={styles.rows}>{data.lodging.map((item) => <div key={item.id} className={styles.row}>
         <strong>{item.name}</strong>{item.address && <p>{item.address}</p>}<p>{formatDate(item.checkIn)} → {formatDate(item.checkOut)}</p>
-        {item.confirmationCode && <p>Confirmation: {item.confirmationCode}</p>}{item.freeCancellationUntil && <p>Free cancellation until {formatDate(item.freeCancellationUntil)}</p>}{controls("lodging", item.id)}
+        {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{item.freeCancellationUntil && <p>Free cancellation until {formatDate(item.freeCancellationUntil)}</p>}{controls("lodging", item.id)}
       </div>)}</div>
       {editing?.collection === "lodging" && <form key={editing.id ?? "new-lodging"} className={`${styles.fields} ${styles.editForm}`} onSubmit={(event) => { void save(event); }}>
-        {field("Name", "name", lodgingItem?.name, "text", true)}{field("Address", "address", lodgingItem?.address)}
+        {field("Name", "name", lodgingItem?.name, "text", true)}{field("Address (optional)", "address", lodgingItem?.address)}
         <div className={styles.dateFields}>{field("Check-in", "checkIn", lodgingItem?.checkIn, "date", true)}{field("Check-out", "checkOut", lodgingItem?.checkOut, "date", true)}</div>
-        {field("Free cancellation until", "freeCancellationUntil", lodgingItem?.freeCancellationUntil, "date")}{field("Confirmation code", "confirmationCode", lodgingItem?.confirmationCode)}{formActions}
+        {field("Free cancellation until (optional)", "freeCancellationUntil", lodgingItem?.freeCancellationUntil, "date")}{field("Confirmation code (optional)", "confirmationCode", lodgingItem?.confirmationCode)}{formActions}
       </form>}
     </section>
     <section id="crew" className={`${styles.panel} ${styles.travelSection} ${styles.travelGridCrew}`}>
