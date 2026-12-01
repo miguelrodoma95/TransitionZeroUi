@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
-  CircleHelp,
-  Compass,
-  LogOut,
   MapPin,
-  Menu,
   X,
   UserRound,
 } from "lucide-react";
-import { mergeClasses } from "@fluentui/react-components";
-import { Link } from "react-router-dom";
 import type { AthleteProfile, Discipline } from "../../types";
 import { DISCIPLINES } from "../../types";
 import { Brand } from "../Brand/Brand";
@@ -34,10 +28,8 @@ function getDisciplineLabel(discipline: Discipline): string {
 
 export function DashboardEmptyState({ profile, onSignOut, onPlanRace }: DashboardEmptyStateProps) {
   const styles = useDashboardEmptyStateStyles();
-  const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogContent | null>(null);
   const greetingName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
-  const avatarInitial = greetingName.charAt(0).toUpperCase();
 
   useEffect(() => {
     if (!dialog) return undefined;
@@ -52,51 +44,7 @@ export function DashboardEmptyState({ profile, onSignOut, onPlanRace }: Dashboar
 
   return (
     <div className={styles.shell}>
-      {menuOpen && (
-        <button
-          aria-label="Close navigation"
-          className={styles.sidebarBackdrop}
-          onClick={() => setMenuOpen(false)}
-          type="button"
-        />
-      )}
-      <aside className={mergeClasses(styles.sidebar, menuOpen && styles.sidebarOpen)}>
-        <div className={styles.sidebarBrand}><div className={styles.brandLockup}><Brand /></div></div>
-        <p className={styles.sidebarLabel}>WORKSPACE</p>
-        <nav className={styles.sideNav} aria-label="Main navigation">
-          <a href="/dashboard" aria-current="page" className={mergeClasses(styles.sideNavItem, styles.sideNavItemActive)}>
-            <Compass size={17} aria-hidden="true" />Overview
-          </a>
-          <Link to="/trips" className={styles.sideNavItem}><MapPin size={17} aria-hidden="true" />My trips</Link>
-        </nav>
-        <div className={styles.sidebarSpacer} />
-        <a className={styles.sideNavItem} href="mailto:hello@transitionzero.app">
-          <CircleHelp size={17} aria-hidden="true" />Help &amp; support
-        </a>
-        <div className={styles.sidebarProfile}>
-          <span className={styles.avatar}>{avatarInitial}</span>
-          <span className={styles.profileIdentity}><strong>{greetingName}</strong><small>{profile.email}</small></span>
-          <button type="button" className={styles.profileMenuButton} aria-label="Sign out" onClick={onSignOut}><LogOut size={16} /></button>
-        </div>
-      </aside>
-
       <main className={styles.main}>
-        <div className={styles.topbar}>
-          <button
-            className={styles.mobileMenu}
-            type="button"
-            aria-label="Toggle navigation"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((isOpen) => !isOpen)}
-          >
-            <Menu size={20} />
-          </button>
-          <div className={styles.breadcrumbs}><span>WORKSPACE</span><span>/</span><strong>OVERVIEW</strong></div>
-          <button type="button" className={styles.topbarSignOut} onClick={onSignOut} aria-label="Sign out">
-            <LogOut size={16} />
-          </button>
-        </div>
-
         <div className={styles.content}>
           <header className={styles.welcomeRow}>
             <div>
