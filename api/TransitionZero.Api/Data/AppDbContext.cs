@@ -13,6 +13,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<TravelSegment> TravelSegments => Set<TravelSegment>();
     public DbSet<Lodging> Lodgings => Set<Lodging>();
     public DbSet<CrewMember> CrewMembers => Set<CrewMember>();
+    public DbSet<ItineraryItem> ItineraryItems => Set<ItineraryItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -48,6 +49,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<Lodging>().HasOne(item => item.Trip).WithMany()
             .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
         builder.Entity<CrewMember>(entity =>
+        {
+            entity.HasOne(item => item.Trip).WithMany()
+                .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(item => item.CreationOrder).UseIdentityColumn();
+        });
+        builder.Entity<ItineraryItem>(entity =>
         {
             entity.HasOne(item => item.Trip).WithMany()
                 .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
