@@ -241,3 +241,19 @@ be created from it. Both endpoints return 404 for missing or unowned trips.
 time, in `H:MM:SS` or `MM:SS` format; null clears both fields. My Trips splits
 trips by their race start date (or arrival when unannounced), using the browser's
 local date. Past trips appear in Race History, where results can be recorded.
+
+## Travel and lodging
+
+Each owned trip has `travel`, `lodging`, and `crew` collections at
+`/api/trips/{tripId}/{collection}`. GET lists entries, POST creates one,
+and PATCH or DELETE on `/{id}` updates or removes it. Unowned trips and
+children belonging to another trip return 404. Deleting a trip cascades to
+all three collections.
+
+Travel types are `flight`, `train`, and `drive`. Departure and arrival are
+local wall-clock strings in `YYYY-MM-DDTHH:mm:ss` format, without timezone
+conversion. Lodging dates use `YYYY-MM-DD`; checkout must follow check-in.
+PATCH leaves omitted fields unchanged, and validates the merged result.
+The profile includes nullable `homeAirport`. PUT accepts it; omitting it
+preserves the existing value. A flight can optionally save a home airport
+for future departure prefills.

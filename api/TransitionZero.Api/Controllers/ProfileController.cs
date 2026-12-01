@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,8 @@ public sealed class ProfileController(AppDbContext db) : ControllerBase
         var current = existing.Select(d => d.Discipline).ToHashSet(StringComparer.Ordinal);
         db.UserDisciplines.AddRange(desired.Except(current).Select(d => new UserDiscipline { UserId = user.Id, Discipline = d }));
         user.DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? null : request.DisplayName.Trim();
+        if (request.HasHomeAirport)
+            user.HomeAirport = string.IsNullOrWhiteSpace(request.HomeAirport) ? null : request.HomeAirport.Trim();
         await db.SaveChangesAsync(cancellationToken);
         return Ok(await CreateResponse(user, cancellationToken));
     }
@@ -59,8 +62,15 @@ public sealed class ProfileController(AppDbContext db) : ControllerBase
         new(user.Email!, user.DisplayName,
             await db.UserDisciplines.Where(d => d.UserId == user.Id).OrderBy(d => d.Discipline)
                 .Select(d => d.Discipline).ToArrayAsync(cancellationToken),
-            user.OnboardingCompletedAt is not null);
+            user.OnboardingCompletedAt is not null, user.HomeAirport);
 }
 
-public sealed record ProfileUpdate(string? DisplayName, string[]? Disciplines);
-public sealed record ProfileResponse(string Email, string? DisplayName, string[] Disciplines, bool OnboardingCompleted);
+public sealed class ProfileUpdate
+{
+    private string? homeAirport;
+    public string? DisplayName { get; set; }
+    public string[]? Disciplines { get; set; }
+    public string? HomeAirport { get => homeAirport; set { homeAirport = value; HasHomeAirport = true; } }
+    [JsonIgnore] public bool HasHomeAirport { get; private set; }
+}
+public sealed record ProfileResponse(string Email, string? DisplayName, string[] Disciplines, bool OnboardingCompleted, string? HomeAirport);

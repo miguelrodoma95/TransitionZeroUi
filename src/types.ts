@@ -23,6 +23,7 @@ export interface OnboardingPayload {
 export interface AthleteProfile extends OnboardingPayload {
   email: string;
   onboardingCompleted: boolean;
+  homeAirport: string | null;
 }
 
 export type AuthMode = "sign-in" | "sign-up";
