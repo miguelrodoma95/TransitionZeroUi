@@ -5,13 +5,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TransitionZero.Api.Data;
+using TransitionZero.Api.Services;
 
 namespace TransitionZero.Api.Controllers;
 
 [ApiController]
 [Authorize]
 [Route("api/trips/{tripId:guid}")]
-public sealed class TravelController(AppDbContext db) : ControllerBase
+public sealed class TravelController(AppDbContext db, IMapGeocodingService geocodingService) : ControllerBase
 {
     private Task<bool> Owns(Guid tripId, CancellationToken ct) =>
         db.Trips.AnyAsync(t => t.Id == tripId && t.UserId == User.FindFirstValue(ClaimTypes.NameIdentifier), ct);
@@ -76,6 +77,7 @@ public sealed class TravelController(AppDbContext db) : ControllerBase
         if (!await Owns(tripId, ct)) return NotFound();
         var item = new Lodging { Id = Guid.NewGuid(), TripId = tripId };
         if (!ApplyLodging(item, input)) return Invalid();
+        await UpdateLodgingGeocode(item, null, true, ct);
         db.Lodgings.Add(item);
         await db.SaveChangesAsync(ct);
         return Created($"/api/trips/{tripId}/lodging/{item.Id}", LodgingDto(item));
@@ -87,7 +89,9 @@ public sealed class TravelController(AppDbContext db) : ControllerBase
         if (!await Owns(tripId, ct)) return NotFound();
         var item = await db.Lodgings.SingleOrDefaultAsync(x => x.TripId == tripId && x.Id == id, ct);
         if (item is null) return NotFound();
+        var previousAddress = item.Address;
         if (!ApplyLodging(item, input)) return Invalid();
+        await UpdateLodgingGeocode(item, previousAddress, false, ct);
         await db.SaveChangesAsync(ct);
         return Ok(LodgingDto(item));
     }
@@ -204,6 +208,24 @@ public sealed class TravelController(AppDbContext db) : ControllerBase
         return true;
     }
 
+    private async Task UpdateLodgingGeocode(Lodging item, string? previousAddress, bool isNew, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(item.Address))
+        {
+            item.Latitude = null;
+            item.Longitude = null;
+            item.GeocodeStatus = null;
+            return;
+        }
+        if (!isNew && string.Equals(item.Address, previousAddress, StringComparison.Ordinal) && item.GeocodeStatus is not null)
+            return;
+
+        var result = await geocodingService.GeocodeAsync(item.Address, cancellationToken);
+        item.Latitude = result?.Latitude;
+        item.Longitude = result?.Longitude;
+        item.GeocodeStatus = result?.Resolved == true ? "resolved" : "unresolved";
+    }
+
     private static bool ApplyCrew(CrewMember item, JsonElement input)
     {
         if (input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("name", out _)) return false;
@@ -216,6 +238,7 @@ public sealed class TravelController(AppDbContext db) : ControllerBase
     private static object TravelDto(TravelSegment x) => new
         { x.Id, x.TripId, x.Type, x.Carrier, x.Number, x.FromLocation, x.ToLocation, x.DepartAt, x.ArriveAt, x.ConfirmationCode };
     private static object LodgingDto(Lodging x) => new
-        { x.Id, x.TripId, x.Name, x.Address, x.CheckIn, x.CheckOut, x.FreeCancellationUntil, x.ConfirmationCode };
+        { x.Id, x.TripId, x.Name, x.Address, x.CheckIn, x.CheckOut, x.FreeCancellationUntil, x.ConfirmationCode,
+            x.Latitude, x.Longitude, x.GeocodeStatus };
     private static object CrewDto(CrewMember x) => new { x.Id, x.TripId, x.Name };
 }

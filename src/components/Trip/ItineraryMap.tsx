@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from "react";
+import * as atlas from "azure-maps-control";
+import "azure-maps-control/dist/atlas.min.css";
+import { getMapPinKey, getMapsToken } from "../../services/mapsService";
+import type { MapPin } from "../../services/mapsService";
+import { useTripStyles } from "./Trip.styles";
+
+const markerColors: Record<MapPin["kind"], string> = {
+  race: "#0f2338",
+  lodging: "#1f5c46",
+  item: "#132c46",
+};
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]!);
+}
+
+function markerContent(pin: MapPin, selected: boolean) {
+  const size = selected ? 28 : 20;
+  const shape = pin.kind === "race" ? "border-radius:4px;transform:rotate(45deg);" : "border-radius:50%;";
+  const itemRing = pin.kind === "item" ? "outline:2px solid #fff;outline-offset:-5px;" : "";
+  const ring = selected ? "box-shadow:0 0 0 4px rgba(19,44,70,.3);" : "box-shadow:0 1px 5px rgba(15,35,56,.35);";
+  return `<button type="button" title="${escapeHtml(pin.title)}" aria-label="${escapeHtml(pin.title)}" style="width:${size}px;height:${size}px;padding:0;border:2px solid #fff;${shape}${itemRing}${ring}background:${markerColors[pin.kind]};cursor:pointer;"></button>`;
+}
+
+export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable }: {
+  pins: MapPin[];
+  selectedPinKey: string | null;
+  onSelectPin: (pin: MapPin) => void;
+  onUnavailable: () => void;
+}) {
+  const styles = useTripStyles();
+  const mapElement = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<atlas.Map | null>(null);
+  const markersRef = useRef<Map<string, atlas.HtmlMarker>>(new Map());
+  const selectedKeyRef = useRef(selectedPinKey);
+  const onSelectRef = useRef(onSelectPin);
+  const onUnavailableRef = useRef(onUnavailable);
+  const [mapReady, setMapReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  selectedKeyRef.current = selectedPinKey;
+  onSelectRef.current = onSelectPin;
+  onUnavailableRef.current = onUnavailable;
+
+  useEffect(() => {
+    if (failed || pins.length === 0) return;
+    let disposed = false;
+    let map: atlas.Map | null = null;
+    void getMapsToken().then((token) => {
+      if (disposed || !mapElement.current) return;
+      map = new atlas.Map(mapElement.current, {
+        authOptions: {
+          authType: atlas.AuthenticationType.anonymous,
+          clientId: token.clientId,
+          getToken: (resolve, reject) => {
+            void getMapsToken().then((freshToken) => resolve(freshToken.accessToken)).catch(reject);
+          },
+        },
+        language: "en-US",
+        style: "road",
+      });
+      mapRef.current = map;
+      map.events.add("ready", () => { if (!disposed) setMapReady(true); });
+      map.events.add("error", () => { if (!disposed) setFailed(true); });
+    }).catch(() => { if (!disposed) setFailed(true); });
+
+    return () => {
+      disposed = true;
+      markersRef.current.clear();
+      mapRef.current = null;
+      map?.dispose();
+      setMapReady(false);
+    };
+  }, [failed, pins.length]);
+
+  useEffect(() => {
+    if (!failed) return;
+    onUnavailableRef.current();
+  }, [failed]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.markers.clear();
+    markersRef.current.clear();
+    for (const pin of pins) {
+      const marker = new atlas.HtmlMarker({
+        anchor: "center",
+        position: [pin.longitude, pin.latitude],
+        htmlContent: markerContent(pin, getMapPinKey(pin) === selectedKeyRef.current),
+      });
+      map.markers.add(marker);
+      markersRef.current.set(getMapPinKey(pin), marker);
+      map.events.add("click", marker, () => onSelectRef.current(pin));
+    }
+  }, [pins, mapReady]);
+
+  useEffect(() => {
+    for (const pin of pins) {
+      markersRef.current.get(getMapPinKey(pin))?.setOptions({
+        htmlContent: markerContent(pin, getMapPinKey(pin) === selectedPinKey),
+      });
+    }
+    if (!selectedPinKey || !mapReady) return;
+    const selected = pins.find((pin) => getMapPinKey(pin) === selectedPinKey);
+    if (selected) mapRef.current?.setCamera({ center: [selected.longitude, selected.latitude], zoom: 13 });
+  }, [pins, selectedPinKey, mapReady]);
+
+  useEffect(() => {
+    if (!mapReady || selectedPinKey || pins.length === 0) return;
+    if (pins.length === 1) {
+      mapRef.current?.setCamera({ center: [pins[0].longitude, pins[0].latitude], zoom: 13 });
+      return;
+    }
+    const positions = pins.map((pin) => [pin.longitude, pin.latitude] as atlas.data.Position);
+    mapRef.current?.setCamera({ bounds: atlas.data.BoundingBox.fromPositions(positions), padding: 48 });
+  }, [pins, mapReady, selectedPinKey]);
+
+  if (failed) return null;
+  if (pins.length === 0) return <p className={styles.mapEmpty}>Nothing to show on the map yet — add a lodging address or an item location and it will appear here.</p>;
+
+  return <section className={styles.mapSection} aria-label="Trip map">
+    <div className={styles.mapCanvas} ref={mapElement} role="img" aria-label="Map showing trip locations" />
+    {!mapReady && <p role="status" className={styles.note}>Loading map...</p>}
+    <div className={styles.mapLegend} aria-label="Map legend">
+      <span><i className={styles.mapLegendRace} />Race</span>
+      <span><i className={styles.mapLegendLodging} />Lodging</span>
+      <span><i className={styles.mapLegendItem} />Itinerary</span>
+    </div>
+  </section>;
+}

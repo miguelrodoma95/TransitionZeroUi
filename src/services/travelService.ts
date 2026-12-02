@@ -8,10 +8,11 @@ export interface TravelSegment {
 export interface Lodging {
   id: string; tripId: string; name: string; address: string | null;
   checkIn: string; checkOut: string; freeCancellationUntil: string | null; confirmationCode: string | null;
+  latitude: number | null; longitude: number | null; geocodeStatus: "resolved" | "unresolved" | null;
 }
 export interface CrewMember { id: string; tripId: string; name: string }
 export type TravelInput = Omit<TravelSegment, "id" | "tripId">;
-export type LodgingInput = Omit<Lodging, "id" | "tripId">;
+export type LodgingInput = Omit<Lodging, "id" | "tripId" | "latitude" | "longitude" | "geocodeStatus">;
 
 const path = (tripId: string, collection: string, id?: string) =>
   `/api/trips/${encodeURIComponent(tripId)}/${collection}${id ? `/${encodeURIComponent(id)}` : ""}`;

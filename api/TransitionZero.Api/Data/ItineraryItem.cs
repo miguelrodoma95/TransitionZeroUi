@@ -11,6 +11,9 @@ public sealed class ItineraryItem
     public string? EndTime { get; set; }
     public string? Tag { get; set; }
     public string? Location { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? GeocodeStatus { get; set; }
     public string? Details { get; set; }
     public long CreationOrder { get; set; }
 }

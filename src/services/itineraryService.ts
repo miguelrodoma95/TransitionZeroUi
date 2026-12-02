@@ -9,6 +9,7 @@ export interface TimelineItem extends Omit<ItineraryInput, "tag"> {
   kind: "custom" | "segment" | "lodging-checkin" | "lodging-checkout" | "race";
   sourceId: string | null; endDate: string | null; tag: UserTag | "race" | null;
   confirmationCode: string | null;
+  geocodeStatus: "resolved" | "unresolved" | null;
 }
 export interface Timeline { days: { date: string; items: TimelineItem[] }[] }
 

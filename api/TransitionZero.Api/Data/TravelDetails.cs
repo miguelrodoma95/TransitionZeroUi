@@ -22,6 +22,9 @@ public sealed class Lodging
     public Trip Trip { get; set; } = null!;
     public string Name { get; set; } = "";
     public string? Address { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? GeocodeStatus { get; set; }
     public DateOnly CheckIn { get; set; }
     public DateOnly CheckOut { get; set; }
     public DateOnly? FreeCancellationUntil { get; set; }
