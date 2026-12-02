@@ -1101,12 +1101,23 @@ try
             await CreateEntry(months[0].GetProperty("id").GetString()!);
             var dated = all.First(r => r.GetProperty("nextDate").ValueKind != JsonValueKind.Null &&
                 r.GetProperty("id").GetString() != "hyrox-chicago" && r.GetProperty("id").GetString() != secondRace.GetProperty("id").GetString() &&
-                r.GetProperty("id").GetString() != "run-london-marathon");
+                r.GetProperty("id").GetString() != "run-london-marathon" && r.GetProperty("id").GetString() != "hyrox-paris");
             await CreateEntry(dated.GetProperty("id").GetString()!);
+            var legacyDated = new TrackerEntry { Id = Guid.NewGuid(), UserId = owner, RaceId = "hyrox-paris",
+                Status = "watching", CreatedAt = now, UpdatedAt = now };
+            db.TrackerEntries.Add(legacyDated);
+            await db.SaveChangesAsync();
             var list = await GetArray("/api/tracker-entries");
             var datedEntries = list.Where(e => e.GetProperty("raceStartDate").ValueKind != JsonValueKind.Null).ToArray();
             var monthEntries = list.Where(e => e.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null).ToArray();
-            Check(list.Length == 4 && list.Take(datedEntries.Length).All(e => e.GetProperty("raceStartDate").ValueKind != JsonValueKind.Null),
+            Check(legacyDated.RaceStartDate is null &&
+                datedEntries.Any(e => e.GetProperty("id").GetGuid() == legacyDated.Id &&
+                    e.GetProperty("raceStartDate").GetString() == legacyRace.GetProperty("nextDate").GetString()),
+                "legacy dated tracker entry uses catalog date");
+            Check(Array.FindIndex(list, e => e.GetProperty("id").GetGuid() == legacyDated.Id) <
+                Array.FindIndex(list, e => e.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null),
+                "legacy dated tracker entry precedes month-only entries");
+            Check(list.Length == 5 && list.Take(datedEntries.Length).All(e => e.GetProperty("raceStartDate").ValueKind != JsonValueKind.Null),
                 "dated entries precede month-only entries");
             var dates = datedEntries.Select(e => e.GetProperty("raceStartDate").GetString()).ToArray();
             Check(dates.SequenceEqual(dates.Order(StringComparer.Ordinal)), "tracker dates ascending");
