@@ -38,7 +38,7 @@ if (!Uri.TryCreate(acsEndpoint, UriKind.Absolute, out var acsEndpointUri))
 
 var credential = new DefaultAzureCredential();
 
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services
     .AddIdentityApiEndpoints<ApplicationUser>(options =>
     {
@@ -66,6 +66,9 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 builder.Services.AddSingleton(new EmailClient(acsEndpointUri, credential));
+builder.Services.AddSingleton(credential);
+builder.Services.AddSingleton<AzureMapsTokenService>();
+builder.Services.AddHttpClient<IMapGeocodingService, MapGeocodingService>();
 builder.Services.AddTransient<IEmailSender<ApplicationUser>, AcsEmailSender>();
 builder.Services.AddScoped<IRaceCatalogService, RaceCatalogService>();
 builder.Services.AddControllers();

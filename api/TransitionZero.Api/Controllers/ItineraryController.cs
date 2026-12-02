@@ -6,13 +6,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TransitionZero.Api.Data;
+using TransitionZero.Api.Services;
 
 namespace TransitionZero.Api.Controllers;
 
 [ApiController]
 [Authorize]
 [Route("api/trips/{tripId:guid}")]
-public sealed class ItineraryController(AppDbContext db) : ControllerBase
+public sealed class ItineraryController(AppDbContext db, IMapGeocodingService geocodingService) : ControllerBase
 {
     private Task<Trip?> OwnedTrip(Guid tripId, CancellationToken ct) =>
         db.Trips.AsNoTracking().SingleOrDefaultAsync(
@@ -36,6 +37,7 @@ public sealed class ItineraryController(AppDbContext db) : ControllerBase
         var item = new ItineraryItem { Id = Guid.NewGuid(), TripId = tripId };
         if (input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("date", out _) ||
             !Apply(item, input, trip)) return Invalid();
+        await UpdateItemGeocode(item, null, true, ct);
         db.ItineraryItems.Add(item);
         await db.SaveChangesAsync(ct);
         return Created($"/api/trips/{tripId}/itinerary-items/{item.Id}", ItemDto(item));
@@ -48,7 +50,9 @@ public sealed class ItineraryController(AppDbContext db) : ControllerBase
         if (trip is null) return NotFound();
         var item = await db.ItineraryItems.SingleOrDefaultAsync(x => x.TripId == tripId && x.Id == id, ct);
         if (item is null) return NotFound();
+        var previousLocation = item.Location;
         if (!Apply(item, input, trip)) return Invalid();
+        await UpdateItemGeocode(item, previousLocation, false, ct);
         await db.SaveChangesAsync(ct);
         return Ok(ItemDto(item));
     }
@@ -74,7 +78,7 @@ public sealed class ItineraryController(AppDbContext db) : ControllerBase
         var lodgings = await db.Lodgings.AsNoTracking().Where(x => x.TripId == tripId).ToListAsync(ct);
         var rows = new List<TimelineRow>();
         rows.AddRange(custom.Select(x => new TimelineRow(new TimelineItem("custom", x.Id, x.Title, x.Date,
-            x.StartTime, x.EndTime, null, x.Tag, x.Location, x.Details, null), 3, x.CreationOrder)));
+            x.StartTime, x.EndTime, null, x.Tag, x.Location, x.Details, null, x.GeocodeStatus), 3, x.CreationOrder)));
         foreach (var x in segments)
         {
             var depart = DateTime.ParseExact(x.DepartAt, "yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
@@ -83,18 +87,18 @@ public sealed class ItineraryController(AppDbContext db) : ControllerBase
                 $"{char.ToUpperInvariant(x.Type[0])}{x.Type[1..]} · {x.FromLocation} → {x.ToLocation}",
                 DateOnly.FromDateTime(depart), depart.ToString("HH:mm", CultureInfo.InvariantCulture),
                 arrive.ToString("HH:mm", CultureInfo.InvariantCulture), DateOnly.FromDateTime(arrive),
-                "travel", null, null, x.ConfirmationCode), 2, 0));
+                "travel", null, null, x.ConfirmationCode, null), 2, 0));
         }
         foreach (var x in lodgings)
         {
             rows.Add(new TimelineRow(new TimelineItem("lodging-checkin", x.Id, $"Check in · {x.Name}", x.CheckIn,
-                null, null, null, "lodging", null, null, x.ConfirmationCode), 1, 0));
+                null, null, null, "lodging", null, null, x.ConfirmationCode, null), 1, 0));
             rows.Add(new TimelineRow(new TimelineItem("lodging-checkout", x.Id, $"Check out · {x.Name}", x.CheckOut,
-                null, null, null, "lodging", null, null, null), 1, 0));
+                null, null, null, "lodging", null, null, null, null), 1, 0));
         }
         if (trip.RaceStartDate is { } raceDate)
             rows.Add(new TimelineRow(new TimelineItem("race", null, trip.RaceName, raceDate,
-                null, null, null, "race", null, null, null), 0, 0));
+                null, null, null, "race", null, null, null, null), 0, 0));
 
         var first = rows.Count == 0 ? trip.ArriveDate : new[] { trip.ArriveDate, rows.Min(x => x.Item.Date) }.Min();
         var last = rows.Count == 0 ? trip.DepartDate : new[] { trip.DepartDate, rows.Max(x => x.Item.Date) }.Max();
@@ -143,13 +147,33 @@ public sealed class ItineraryController(AppDbContext db) : ControllerBase
         return true;
     }
 
+    private async Task UpdateItemGeocode(ItineraryItem item, string? previousLocation, bool isNew, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(item.Location))
+        {
+            item.Latitude = null;
+            item.Longitude = null;
+            item.GeocodeStatus = null;
+            return;
+        }
+        if (!isNew && string.Equals(item.Location, previousLocation, StringComparison.Ordinal) && item.GeocodeStatus is not null)
+            return;
+
+        var result = await geocodingService.GeocodeAsync(item.Location, cancellationToken);
+        item.Latitude = result?.Latitude;
+        item.Longitude = result?.Longitude;
+        item.GeocodeStatus = result?.Resolved == true ? "resolved" : "unresolved";
+    }
+
     private static bool ValidTime(string? value) =>
         value is null || Regex.IsMatch(value, @"\A(?:[01][0-9]|2[0-3]):[0-5][0-9]\z");
 
     private static object ItemDto(ItineraryItem x) =>
-        new { x.Id, x.TripId, x.Title, x.Date, x.StartTime, x.EndTime, x.Tag, x.Location, x.Details, x.CreationOrder };
+        new { x.Id, x.TripId, x.Title, x.Date, x.StartTime, x.EndTime, x.Tag, x.Location,
+            x.Latitude, x.Longitude, x.GeocodeStatus, x.Details, x.CreationOrder };
 
     private sealed record TimelineItem(string Kind, Guid? SourceId, string Title, DateOnly Date, string? StartTime,
-        string? EndTime, DateOnly? EndDate, string? Tag, string? Location, string? Details, string? ConfirmationCode);
+        string? EndTime, DateOnly? EndDate, string? Tag, string? Location, string? Details, string? ConfirmationCode,
+        string? GeocodeStatus);
     private sealed record TimelineRow(TimelineItem Item, int KindOrder, long CreationOrder);
 }

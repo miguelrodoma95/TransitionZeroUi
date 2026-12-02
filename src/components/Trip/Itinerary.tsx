@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { mergeClasses } from "@fluentui/react-components";
 import { getAuthErrorMessage } from "../../services/authService";
+import { getMapPinKey, getMapPins } from "../../services/mapsService";
+import type { MapPin } from "../../services/mapsService";
 import { deleteItineraryItem, getTimeline, saveItineraryItem } from "../../services/itineraryService";
 import type { ItineraryInput, Timeline, TimelineItem, UserTag } from "../../services/itineraryService";
 import type { Trip } from "../../services/tripsService";
@@ -27,6 +29,20 @@ function tagLabel(tag: UserTag | "race") { return tag === "race" ? "Race" : tags
 
 type Editing = { date: string; item?: TimelineItem };
 
+const ItineraryMap = lazy(() => import("./ItineraryMap").then(({ ItineraryMap: component }) => ({ default: component })));
+
+function getTimelinePinKey(item: TimelineItem): string | null {
+  if (item.kind === "race") return "race:race";
+  if (item.kind === "custom" && item.sourceId) return `item:${item.sourceId}`;
+  if (item.kind === "lodging-checkin" && item.sourceId) return `lodging:${item.sourceId}`;
+  return null;
+}
+
+function getPinRowKey(pin: MapPin): string {
+  if (pin.kind === "race") return "race-race";
+  return `${pin.kind === "item" ? "custom" : "lodging-checkin"}-${pin.sourceId}`;
+}
+
 export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean }) {
   const styles = useTripStyles();
   const navigate = useNavigate();
@@ -36,6 +52,11 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   const [editing, setEditing] = useState<Editing | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pins, setPins] = useState<MapPin[] | null>(null);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [mobileView, setMobileView] = useState<"list" | "map">("list");
+  const [selectedPinKey, setSelectedPinKey] = useState<string | null>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,6 +66,36 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
       .catch((failure: unknown) => { if (!controller.signal.aborted) setError(getAuthErrorMessage(failure)); });
     return () => controller.abort();
   }, [trip.id, trip.arriveDate, trip.departDate, revision]);
+
+  useEffect(() => {
+    if (overview) return;
+    const controller = new AbortController();
+    setPins(null); setMapUnavailable(false); setMobileView("list"); setSelectedPinKey(null);
+    getMapPins(trip.id, controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setPins(value); })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMapUnavailable(true);
+          setMobileView("list");
+        }
+      });
+    return () => controller.abort();
+  }, [trip.id, overview, revision]);
+
+  const markMapUnavailable = useCallback(() => {
+    setMapUnavailable(true);
+    setMobileView("list");
+  }, []);
+  const selectPin = useCallback((pin: MapPin) => {
+    setSelectedPinKey(getMapPinKey(pin));
+    setMobileView("list");
+  }, []);
+
+  useEffect(() => {
+    if (!selectedPinKey || !pins) return;
+    const pin = pins.find((candidate) => getMapPinKey(candidate) === selectedPinKey);
+    if (pin) rowRefs.current.get(getPinRowKey(pin))?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [selectedPinKey, pins, timeline]);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,30 +149,61 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
     <div className={styles.dateFields}>{field("Start time (optional)", "startTime", edit.item?.startTime, "time")}{field("End time (optional)", "endTime", edit.item?.endTime, "time")}</div>
     <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><select className={styles.select} id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""}><option value="">No tag</option>{tags.map((tag) => <option key={tag.value} value={tag.value}>{tag.label}</option>)}</select></div>
     {field("Location (optional)", "location", edit.item?.location)}
+    {edit.item?.geocodeStatus === "unresolved" && <p className={styles.note}>Address not found — no map pin.</p>}
     <div className={styles.field}><label htmlFor="itinerary-details">Details (optional)</label><textarea id="itinerary-details" name="details" defaultValue={edit.item?.details ?? ""} /></div>
     <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => { setEditing(null); setError(""); }}>Cancel</button></div>
   </form>;
 
-  return <div className={styles.itinerary}>
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-    {timeline.days.map((day) => <section key={day.date} className={mergeClasses(styles.panel, styles.itineraryDay)}>
-      <div className={styles.sectionHeader}><div className={styles.itineraryTitle}><h2>{formatDate(day.date, true)}</h2>{day.items.some((item) => item.kind === "race") && <span className={styles.dayMarker}>Race day</span>}</div><button type="button" className={styles.link} onClick={() => { setEditing({ date: day.date }); setConfirming(null); setError(""); }}>+ Add</button></div>
-      {day.items.map((item) => {
-        const anchor = item.kind !== "custom" && item.kind !== "race";
-        const id = item.sourceId;
-        return <div key={`${item.kind}-${id ?? "race"}`} className={mergeClasses(styles.itineraryRow, anchor && styles.anchorRow)} onClick={(event) => {
-          if (anchor && !(event.target as HTMLElement).closest("a, button")) navigate(`/trips/${trip.id}/travel`);
-        }}>
-          {item.startTime && <span className={styles.itineraryTime}>{item.startTime}{item.endTime && ` – ${item.endTime}`}</span>}
-          <div className={styles.itineraryTitle}>{anchor ? <Link className={styles.link} to={`/trips/${trip.id}/travel`}>{item.title}</Link> : <strong>{item.title}</strong>}{item.tag && <span className={mergeClasses(styles.pill, item.tag === "race" && styles.racePill)}>{tagLabel(item.tag)}</span>}</div>
-          {item.location && <p>{item.location}</p>}{item.details && <p>{item.details}</p>}{item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}
-          {item.kind === "custom" && id && (confirming === id
-            ? <div className={styles.actions}><span>Delete this entry?</span><button type="button" className={styles.deleteLink} disabled={busy} onClick={() => { void remove(); }}>Delete</button><button type="button" className={styles.link} disabled={busy} onClick={() => setConfirming(null)}>Cancel</button></div>
-            : <div className={styles.actions}><button type="button" className={styles.link} onClick={() => { setEditing({ date: day.date, item }); setConfirming(null); setError(""); }}>Edit</button><button type="button" className={styles.deleteLink} onClick={() => { setConfirming(id); setEditing(null); setError(""); }}>Remove</button></div>)}
-          {editing?.item?.sourceId === id && editing.item?.kind === "custom" && form(editing)}
-        </div>;
-      })}
-      {editing?.date === day.date && !editing.item && form(editing)}
-    </section>)}
-  </div>;
+  return <>
+    {!mapUnavailable && <div className={styles.itineraryToggle} role="group" aria-label="Itinerary view">
+      <button type="button" className={mergeClasses(styles.itineraryToggleButton, mobileView === "list" && styles.itineraryToggleButtonActive)} aria-pressed={mobileView === "list"} onClick={() => setMobileView("list")}>List</button>
+      <button type="button" className={mergeClasses(styles.itineraryToggleButton, mobileView === "map" && styles.itineraryToggleButtonActive)} aria-pressed={mobileView === "map"} onClick={() => setMobileView("map")}>Map</button>
+    </div>}
+    {mapUnavailable && <p role="status" className={styles.itineraryMapFailure}>Map unavailable right now</p>}
+    <div className={mergeClasses(styles.itineraryLayout, mapUnavailable && styles.itineraryLayoutUnavailable)}>
+      <div className={mergeClasses(styles.itineraryListPane, mobileView === "list" && styles.itineraryListActive)}>
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+        {timeline.days.map((day) => <section key={day.date} className={mergeClasses(styles.panel, styles.itineraryDay)}>
+          <div className={styles.sectionHeader}><div className={styles.itineraryTitle}><h2>{formatDate(day.date, true)}</h2>{day.items.some((item) => item.kind === "race") && <span className={styles.dayMarker}>Race day</span>}</div><button type="button" className={styles.link} onClick={() => { setEditing({ date: day.date }); setConfirming(null); setError(""); }}>+ Add</button></div>
+          {day.items.map((item) => {
+            const anchor = item.kind !== "custom" && item.kind !== "race";
+            const id = item.sourceId;
+            const pinKey = getTimelinePinKey(item);
+            const hasPin = pinKey !== null && pins?.some((pin) => getMapPinKey(pin) === pinKey);
+            const rowKey = `${item.kind}-${id ?? "race"}`;
+            return <div key={rowKey} ref={(element) => {
+              if (element) rowRefs.current.set(rowKey, element);
+              else rowRefs.current.delete(rowKey);
+            }} className={mergeClasses(styles.itineraryRow, anchor && styles.anchorRow, hasPin && styles.mapSelectableRow, hasPin && selectedPinKey === pinKey && styles.mapSelectedRow)} onClick={(event) => {
+              const target = event.target as HTMLElement;
+              if (target.closest("a, button, input, select, textarea")) return;
+              if (hasPin && pinKey) {
+                setSelectedPinKey(pinKey);
+                return;
+              }
+              if (anchor) navigate(`/trips/${trip.id}/travel`);
+            }}>
+              {item.startTime && <span className={styles.itineraryTime}>{item.startTime}{item.endTime && ` – ${item.endTime}`}</span>}
+              <div className={styles.itineraryTitle}>{anchor && !hasPin ? <Link className={styles.link} to={`/trips/${trip.id}/travel`}>{item.title}</Link> : <strong>{item.title}</strong>}{item.tag && <span className={mergeClasses(styles.pill, item.tag === "race" && styles.racePill)}>{tagLabel(item.tag)}</span>}</div>
+              {item.location && <p>{item.location}</p>}{item.details && <p>{item.details}</p>}{item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}
+              {item.kind === "custom" && id && (confirming === id
+                ? <div className={styles.actions}><span>Delete this entry?</span><button type="button" className={styles.deleteLink} disabled={busy} onClick={() => { void remove(); }}>Delete</button><button type="button" className={styles.link} disabled={busy} onClick={() => setConfirming(null)}>Cancel</button></div>
+                : <div className={styles.actions}><button type="button" className={styles.link} onClick={() => { setEditing({ date: day.date, item }); setConfirming(null); setError(""); }}>Edit</button><button type="button" className={styles.deleteLink} onClick={() => { setConfirming(id); setEditing(null); setError(""); }}>Remove</button></div>)}
+              {editing?.item?.sourceId === id && editing.item?.kind === "custom" && form(editing)}
+            </div>;
+          })}
+          {editing?.date === day.date && !editing.item && form(editing)}
+        </section>)}
+      </div>
+      {!mapUnavailable && <aside className={mergeClasses(styles.itineraryMapPane, mobileView === "map" && styles.itineraryMapActive)}>
+        {pins === null
+          ? <p role="status" className={styles.note}>Loading map...</p>
+          : pins.length === 0
+            ? <p className={styles.mapEmpty}>Nothing to show on the map yet — add a lodging address or an item location and it will appear here.</p>
+            : <Suspense fallback={<p role="status" className={styles.note}>Loading map...</p>}>
+              <ItineraryMap pins={pins} selectedPinKey={selectedPinKey} onSelectPin={selectPin} onUnavailable={markMapUnavailable} />
+            </Suspense>}
+      </aside>}
+    </div>
+  </>;
 }
