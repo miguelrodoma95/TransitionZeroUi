@@ -1,0 +1,91 @@
+import { makeStyles } from "@fluentui/react-components";
+
+export const useProfilePageStyles = makeStyles({
+  page: {
+    width: "min(100% - 40px, 760px)",
+    margin: "0 auto",
+    padding: "52px 0 64px",
+    color: "#0f2338",
+    "@media (max-width: 760px)": { padding: "34px 0 48px" },
+  },
+  heading: {
+    marginBottom: "30px",
+    "& h1": { margin: "8px 0", fontSize: "32px", letterSpacing: "-.04em", fontWeight: 620 },
+    "& > p:last-child": { margin: 0, color: "#64748b", fontSize: "14px", lineHeight: 1.6 },
+  },
+  eyebrow: { margin: 0, color: "#64748b", fontSize: "10px", fontWeight: 700, letterSpacing: ".15em" },
+  form: {
+    display: "grid",
+    gap: "24px",
+    padding: "28px",
+    border: "1px solid #e1e6e2",
+    borderRadius: "10px",
+    backgroundColor: "#fff",
+    boxShadow: "0 8px 30px rgba(15,35,56,.04)",
+    "@media (max-width: 500px)": { padding: "20px", gap: "20px" },
+  },
+  field: {
+    display: "grid",
+    gap: "7px",
+    "& > label, & > span": { color: "#334155", fontSize: "12px", fontWeight: 650 },
+    "& > input": {
+      boxSizing: "border-box", width: "100%", minHeight: "44px", padding: "0 12px",
+      border: "1px solid #cbd5e1", borderRadius: "6px", backgroundColor: "#fff",
+      color: "#0f2338", fontSize: "14px",
+      "&:focus": { outline: "none", border: "1px solid #132c46", boxShadow: "0 0 0 3px rgba(19,44,70,.14)" },
+    },
+  },
+  fieldLabel: { display: "block" },
+  readOnly: {
+    margin: 0, minHeight: "44px", display: "flex", alignItems: "center",
+    padding: "0 12px", border: "1px solid #e1e6e2", borderRadius: "6px",
+    backgroundColor: "#f8faf8", color: "#475569", fontSize: "14px",
+  },
+  disciplineField: {
+    minWidth: 0, margin: 0, padding: 0, border: 0,
+    "& legend": { marginBottom: "10px", padding: 0, color: "#334155", fontSize: "12px", fontWeight: 650 },
+  },
+  disciplineGrid: { display: "flex", flexWrap: "wrap", gap: "8px" },
+  disciplineOption: {
+    position: "relative", display: "inline-flex", minHeight: "38px", alignItems: "center", gap: "8px",
+    padding: "0 11px", border: "1px solid #cbd5e1", borderRadius: "5px",
+    backgroundColor: "#fff", color: "#334155", fontSize: "12px", cursor: "pointer",
+    "& input": { position: "absolute", width: "1px", height: "1px", opacity: 0 },
+    "&:focus-within": { outline: "2px solid #132c46", outlineOffset: "2px" },
+  },
+  disciplineOptionSelected: { border: "1px solid #132c46", backgroundColor: "#eaf0f5", color: "#0f2338" },
+  disciplineCheck: { display: "grid", placeItems: "center", width: "16px", height: "16px", flexShrink: 0 },
+  disciplineCheckSelected: {
+    "&::after": { content: '""', width: "7px", height: "4px", borderLeft: "2px solid #132c46", borderBottom: "2px solid #132c46", transform: "rotate(-45deg) translate(1px,-1px)" },
+  },
+  saveRow: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "14px", minHeight: "44px" },
+  saveButton: {
+    minHeight: "44px", padding: "0 19px", border: 0, borderRadius: "6px",
+    backgroundColor: "#132c46", color: "#fff", fontSize: "13px", fontWeight: 650, cursor: "pointer",
+    "&:hover:not(:disabled)": { backgroundColor: "#0f2338" },
+    "&:disabled": { cursor: "not-allowed", opacity: .5 },
+  },
+  success: { margin: 0, color: "#1f5c46", fontSize: "12px" },
+  error: { margin: 0, color: "#aa3f39", fontSize: "13px", lineHeight: 1.5 },
+  dangerZone: {
+    marginTop: "36px", padding: "26px 28px", border: "1px solid #edc9c4",
+    borderRadius: "10px", backgroundColor: "#fffafa",
+    "& h2": { margin: "5px 0 8px", color: "#632f2b", fontSize: "18px", fontWeight: 650 },
+    "@media (max-width: 500px)": { padding: "21px 20px" },
+  },
+  dangerEyebrow: { margin: 0, color: "#9e5048", fontSize: "10px", fontWeight: 700, letterSpacing: ".14em" },
+  dangerCopy: { maxWidth: "560px", margin: "0 0 18px", color: "#704440", fontSize: "13px", lineHeight: 1.6 },
+  deleteButton: {
+    minHeight: "40px", padding: "0 14px", border: "1px solid #a8423b", borderRadius: "5px",
+    backgroundColor: "#a8423b", color: "#fff", fontSize: "12px", fontWeight: 650, cursor: "pointer",
+    "&:hover:not(:disabled)": { backgroundColor: "#87372f" },
+    "&:disabled": { cursor: "not-allowed", opacity: .5 },
+  },
+  confirmation: { display: "grid", gap: "10px", maxWidth: "420px" },
+  confirmActions: { display: "flex", justifyContent: "flex-end", gap: "8px" },
+  cancelButton: {
+    minHeight: "40px", padding: "0 14px", border: "1px solid #cbd5e1", borderRadius: "5px",
+    backgroundColor: "#fff", color: "#334155", fontSize: "12px", cursor: "pointer",
+    "&:disabled": { cursor: "not-allowed", opacity: .5 },
+  },
+});

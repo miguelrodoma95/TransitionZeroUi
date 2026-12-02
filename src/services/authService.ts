@@ -186,7 +186,7 @@ export async function logout(): Promise<void> {
   }
 }
 
-function clearSession(): void {
+export function clearSession(): void {
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_KEY);
   window.localStorage.removeItem(EMAIL_KEY);

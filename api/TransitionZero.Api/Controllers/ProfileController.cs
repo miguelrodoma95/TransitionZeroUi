@@ -41,6 +41,31 @@ public sealed class ProfileController(AppDbContext db) : ControllerBase
         return Ok(await CreateResponse(user, cancellationToken));
     }
 
+    [HttpDelete]
+    public async Task<IActionResult> Delete(CancellationToken cancellationToken)
+    {
+        var user = await FindUser(cancellationToken);
+        if (user is null) return Unauthorized();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var tripIds = await db.Trips.Where(trip => trip.UserId == user.Id)
+            .Select(trip => trip.Id).ToArrayAsync(cancellationToken);
+
+        await db.TravelSegments.Where(item => tripIds.Contains(item.TripId)).ExecuteDeleteAsync(cancellationToken);
+        await db.Lodgings.Where(item => tripIds.Contains(item.TripId)).ExecuteDeleteAsync(cancellationToken);
+        await db.CrewMembers.Where(item => tripIds.Contains(item.TripId)).ExecuteDeleteAsync(cancellationToken);
+        await db.ItineraryItems.Where(item => tripIds.Contains(item.TripId)).ExecuteDeleteAsync(cancellationToken);
+        await db.GearItems.Where(item => tripIds.Contains(item.TripId)).ExecuteDeleteAsync(cancellationToken);
+        await db.Trips.Where(trip => trip.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
+        await db.TrackerEntries.Where(entry => entry.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
+        await db.UserDisciplines.Where(discipline => discipline.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
+        db.Users.Remove(user);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpPost("complete-onboarding")]
     public async Task<ActionResult<ProfileResponse>> CompleteOnboarding(CancellationToken cancellationToken)
     {

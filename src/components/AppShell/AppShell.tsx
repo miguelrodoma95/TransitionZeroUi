@@ -20,7 +20,8 @@ export function AppShell({ profile, onSignOut, children }: {
 }) {
   const styles = useAppShellStyles();
   const { pathname } = useLocation();
-  const active = pathname === "/trips" || pathname.startsWith("/trips/") ? "trips"
+  const active = pathname === "/profile" ? null
+    : pathname === "/trips" || pathname.startsWith("/trips/") ? "trips"
     : pathname === "/races" || pathname.startsWith("/races/") ? "races"
     : pathname === "/tracker" || pathname.startsWith("/tracker/") ? "tracker" : "overview";
   const displayName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
@@ -38,7 +39,8 @@ export function AppShell({ profile, onSignOut, children }: {
       <Brand inverse />
       {navigation(false)}
       <div className={styles.account}>
-        <span className={styles.name} title={displayName}>{displayName}</span>
+        <Link to="/profile" className={styles.name} title={displayName}
+          aria-current={pathname === "/profile" ? "page" : undefined}>{displayName}</Link>
         <button type="button" className={styles.signOut} onClick={onSignOut}><LogOut size={15} aria-hidden="true" /> Sign out</button>
       </div>
     </header>
