@@ -72,9 +72,9 @@ public sealed class GearController(AppDbContext db) : ControllerBase
             .AsNoTracking().SingleOrDefaultAsync(ct);
         if (lockedTrip is null) return NotFound();
         if (await db.GearItems.AnyAsync(x => x.TripId == tripId, ct)) return Conflict();
-        var discipline = trip.RaceId is null ? "generic" :
-            await db.RaceEvents.Where(x => x.Id == trip.RaceId).Select(x => x.Discipline).SingleAsync(ct);
-        var template = GearTemplates.ByDiscipline.GetValueOrDefault(discipline)
+        var discipline = trip.RaceId is null ? null :
+            await db.RaceEvents.Where(x => x.Id == trip.RaceId).Select(x => x.Discipline).FirstOrDefaultAsync(ct);
+        var template = GearTemplates.ByDiscipline.GetValueOrDefault(discipline ?? "generic")
             ?? GearTemplates.ByDiscipline["generic"];
         var items = template.SelectMany(group => group.Items.Select(name =>
             new GearItem { Id = Guid.NewGuid(), TripId = tripId, Name = name, Category = group.Category })).ToArray();
