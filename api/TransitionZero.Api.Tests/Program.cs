@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Azure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -14,12 +15,23 @@ using TransitionZero.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets("97d4e68c-d29f-4503-ae59-9d68506b25a5");
+var sectionPasses = new Dictionary<string, int>();
+var currentSection = "authorization and race catalog";
+void Check(bool condition, string name)
+{
+    if (!condition) throw new InvalidOperationException($"Failed: {name}");
+    sectionPasses[currentSection] = sectionPasses.GetValueOrDefault(currentSection) + 1;
+}
 var connection = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("The tz-dev connection is required.");
 await RaceCatalogImport.RunAsync(["--verify-dev-catalog"], connection);
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Logging.ClearProviders();
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connection));
+builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlServer(connection));
+var mapsCredential = new DefaultAzureCredential();
+builder.Services.AddSingleton(mapsCredential);
+builder.Services.AddSingleton<AzureMapsTokenService>();
+builder.Services.AddHttpClient<IMapGeocodingService, MapGeocodingService>();
 builder.Services.AddScoped<IRaceCatalogService, RaceCatalogService>();
 builder.Services.AddControllers().AddApplicationPart(typeof(RacesController).Assembly);
 builder.Services.AddAuthentication("test").AddScheme<AuthenticationSchemeOptions, TestAuth>("test", _ => { });
@@ -34,6 +46,7 @@ try
     var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
     using var client = new HttpClient { BaseAddress = new Uri(address) };
     Check((await client.GetAsync("/api/races")).StatusCode == HttpStatusCode.Unauthorized, "authorization");
+    Check((await client.GetAsync("/api/maps/token")).StatusCode == HttpStatusCode.Unauthorized, "maps token authorization");
     Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "profile authorization");
     Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "hyrox-chicago" })).StatusCode == HttpStatusCode.Unauthorized, "trip authorization");
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}", new { name = "Trip" })).StatusCode == HttpStatusCode.Unauthorized, "trip update authorization");
@@ -113,14 +126,149 @@ try
         {
         }
     }
+    currentSection = "profile";
     await TestProfile();
+    currentSection = "trips";
     await TestTrips();
+    currentSection = "travel and lodging";
     await TestTravelDetails();
+    currentSection = "itinerary";
     await TestItinerary();
+    currentSection = "TestMap";
+    await TestMap();
     Console.WriteLine("Passed: authorization, 74 total, 14 run, 10 featured, 3 London, combined filters, contract, dates, 404, 400.");
+    Console.WriteLine("Harness results:");
+    foreach (var section in sectionPasses)
+        Console.WriteLine($"{section.Key}: {section.Value} passed, 0 failed.");
+    Console.WriteLine($"Total: {sectionPasses.Values.Sum()} passed, 0 failed.");
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
+
+    async Task TestMap()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var mapsTokenResponse = await client.GetAsync("/api/maps/token");
+        Check(mapsTokenResponse.StatusCode == HttpStatusCode.OK, "maps token available");
+        var mapsToken = await mapsTokenResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Check(!string.IsNullOrWhiteSpace(mapsToken.GetProperty("accessToken").GetString()) &&
+            mapsToken.GetProperty("clientId").GetString() == builder.Configuration["AzureMaps:ClientId"],
+            "maps token response");
+        var owner = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        db.Users.AddRange(
+            new ApplicationUser { Id = owner, UserName = owner, Email = $"{owner}@example.invalid" },
+            new ApplicationUser { Id = other, UserName = other, Email = $"{other}@example.invalid" });
+        await db.SaveChangesAsync();
+
+        async Task<Guid> CreateChicagoTrip(string userId)
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", userId);
+            var response = await client.PostAsJsonAsync("/api/trips", new
+            {
+                manualRace = new { name = "Chicago Map Fixture", city = "Chicago", raceDate = "2027-02-12" },
+                arriveDate = "2027-02-10", departDate = "2027-02-14"
+            });
+            Check(response.StatusCode == HttpStatusCode.Created, "map fixture trip");
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        }
+
+        var trip = await CreateChicagoTrip(owner);
+        var otherTrip = await CreateChicagoTrip(other);
+        client.DefaultRequestHeaders.Remove("X-Test-User");
+        client.DefaultRequestHeaders.Add("X-Test-User", owner);
+        Check((await client.GetAsync($"/api/trips/{otherTrip}/map-pins")).StatusCode == HttpStatusCode.NotFound,
+            "map pins ownership");
+
+        var root = $"/api/trips/{trip}";
+        try
+        {
+            var lodgingResponse = await client.PostAsJsonAsync($"{root}/lodging", new
+            {
+                name = "Michigan Avenue Hotel", address = "875 N Michigan Ave, Chicago, IL 60611",
+                checkIn = "2027-02-10", checkOut = "2027-02-13"
+            });
+            var lodging = await lodgingResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(lodgingResponse.StatusCode == HttpStatusCode.Created &&
+                lodging.GetProperty("geocodeStatus").GetString() == "resolved" &&
+                lodging.GetProperty("latitude").ValueKind == JsonValueKind.Number &&
+                lodging.GetProperty("longitude").ValueKind == JsonValueKind.Number, "map lodging geocoded");
+            var lodgingId = lodging.GetProperty("id").GetGuid();
+            var pins = await GetArray($"{root}/map-pins");
+            Check(pins.Any(pin => pin.GetProperty("kind").GetString() == "lodging" &&
+                pin.GetProperty("sourceId").GetGuid() == lodgingId), "lodging map pin");
+            Check(pins.Any(pin => pin.GetProperty("kind").GetString() == "race" &&
+                pin.GetProperty("sourceId").ValueKind == JsonValueKind.Null &&
+                pin.GetProperty("title").GetString() == "Chicago Map Fixture"), "Chicago race map pin");
+
+            var itemResponse = await client.PostAsJsonAsync($"{root}/itinerary-items", new
+            {
+                title = "Packet pickup", date = "2027-02-11", location = "McCormick Place, Chicago, IL"
+            });
+            var item = await itemResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(itemResponse.StatusCode == HttpStatusCode.Created &&
+                item.GetProperty("geocodeStatus").GetString() == "resolved" &&
+                item.GetProperty("latitude").ValueKind == JsonValueKind.Number &&
+                item.GetProperty("longitude").ValueKind == JsonValueKind.Number, "map itinerary item geocoded");
+            var itemId = item.GetProperty("id").GetGuid();
+            pins = await GetArray($"{root}/map-pins");
+            Check(pins.Any(pin => pin.GetProperty("kind").GetString() == "item" &&
+                pin.GetProperty("sourceId").GetGuid() == itemId), "itinerary map pin");
+
+            var unresolvedResponse = await client.PostAsJsonAsync($"{root}/itinerary-items", new
+            {
+                title = "Unresolved location", date = "2027-02-11", location = "asdfqwer nowhere land"
+            });
+            var unresolved = await unresolvedResponse.Content.ReadFromJsonAsync<JsonElement>();
+            var unresolvedId = unresolved.GetProperty("id").GetGuid();
+            Check(unresolvedResponse.StatusCode == HttpStatusCode.Created &&
+                unresolved.GetProperty("geocodeStatus").GetString() == "unresolved", "unresolved item save");
+            pins = await GetArray($"{root}/map-pins");
+            Check(pins.All(pin => pin.GetProperty("sourceId").ValueKind != JsonValueKind.String ||
+                pin.GetProperty("sourceId").GetGuid() != unresolvedId), "unresolved item has no pin");
+
+            const string normalizedQuery = "875 n michigan ave, chicago, il 60611";
+            db.ChangeTracker.Clear();
+            var cacheCount = await db.GeocodeCache.CountAsync(entry => entry.Query == normalizedQuery);
+            Check(cacheCount == 1, "normalized geocode cache row");
+            var duplicate = await client.PostAsJsonAsync($"{root}/lodging", new
+            {
+                name = "Duplicate address", address = "  875   N MICHIGAN Ave,   Chicago, IL 60611  ",
+                checkIn = "2027-02-10", checkOut = "2027-02-13"
+            });
+            Check(duplicate.StatusCode == HttpStatusCode.Created, "same normalized address lodging");
+            db.ChangeTracker.Clear();
+            Check(await db.GeocodeCache.CountAsync(entry => entry.Query == normalizedQuery) == cacheCount,
+                "normalized cache reuse");
+
+            var cleared = await client.PatchAsJsonAsync($"{root}/lodging/{lodgingId}", new { address = (string?)null });
+            var clearedBody = await cleared.Content.ReadFromJsonAsync<JsonElement>();
+            Check(cleared.StatusCode == HttpStatusCode.OK &&
+                clearedBody.GetProperty("latitude").ValueKind == JsonValueKind.Null &&
+                clearedBody.GetProperty("longitude").ValueKind == JsonValueKind.Null &&
+                clearedBody.GetProperty("geocodeStatus").ValueKind == JsonValueKind.Null, "cleared lodging coordinates");
+            pins = await GetArray($"{root}/map-pins");
+            Check(pins.All(pin => pin.GetProperty("sourceId").ValueKind != JsonValueKind.String ||
+                pin.GetProperty("sourceId").GetGuid() != lodgingId), "cleared lodging pin removed");
+
+            Check((await client.DeleteAsync(root)).StatusCode == HttpStatusCode.NoContent, "map trip cascade delete");
+            db.ChangeTracker.Clear();
+            Check(!await db.Lodgings.AnyAsync(entry => entry.TripId == trip) &&
+                !await db.ItineraryItems.AnyAsync(entry => entry.TripId == trip), "map trip children cascaded");
+            Console.WriteLine("Passed: token auth/config, map-pin ownership, geocoding, cache reuse, unresolved and clear behavior.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(entry => entry.UserId == owner || entry.UserId == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.Users.RemoveRange(await db.Users.Where(user => user.Id == owner || user.Id == other).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
 
     async Task TestItinerary()
     {
@@ -161,7 +309,8 @@ try
                 tag = "packet-pickup", location = "Expo", details = "Bring ID"
             });
             var item = await created.Content.ReadFromJsonAsync<JsonElement>();
-            string[] itemFields = ["id", "tripId", "title", "date", "startTime", "endTime", "tag", "location", "details", "creationOrder"];
+            string[] itemFields = ["id", "tripId", "title", "date", "startTime", "endTime", "tag", "location",
+                "latitude", "longitude", "geocodeStatus", "details", "creationOrder"];
             Check(created.StatusCode == HttpStatusCode.Created && item.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(itemFields.Order()) &&
                 item.GetProperty("title").GetString() == "Packet pickup", "itinerary create DTO");
             var id = item.GetProperty("id").GetGuid();
@@ -188,7 +337,8 @@ try
             var items = days[1].GetProperty("items").EnumerateArray().ToArray();
             Check(items.Select(x => x.GetProperty("kind").GetString()).SequenceEqual(new[] { "lodging-checkin", "custom", "segment", "custom", "custom" }), "timeline merged order");
             var projectedFlight = items.Single(x => x.GetProperty("kind").GetString() == "segment");
-            string[] timelineFields = ["kind", "sourceId", "title", "date", "startTime", "endTime", "endDate", "tag", "location", "details", "confirmationCode"];
+            string[] timelineFields = ["kind", "sourceId", "title", "date", "startTime", "endTime", "endDate",
+                "tag", "location", "details", "confirmationCode", "geocodeStatus"];
             Check(projectedFlight.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(timelineFields.Order()) &&
                 projectedFlight.GetProperty("title").GetString() == "Flight · SFO → ORD" &&
                 projectedFlight.GetProperty("tag").GetString() == "travel" &&
@@ -289,7 +439,8 @@ try
             Check((await client.PostAsJsonAsync($"{root}/travel", new { type = "flight", fromLocation = "A", toLocation = "B", departAt = "2027-02-10T08:05:00Z", arriveAt = flight.arriveAt })).StatusCode == HttpStatusCode.BadRequest, "timezone rejected");
             var hotel = await client.PostAsJsonAsync($"{root}/lodging", new { name = "Hotel", address = "Street", checkIn = "2027-02-10", checkOut = "2027-02-12", freeCancellationUntil = "2027-02-01", confirmationCode = "XYZ" });
             var hotelBody = await hotel.Content.ReadFromJsonAsync<JsonElement>();
-            string[] hotelFields = ["id", "tripId", "name", "address", "checkIn", "checkOut", "freeCancellationUntil", "confirmationCode"];
+            string[] hotelFields = ["id", "tripId", "name", "address", "checkIn", "checkOut",
+                "freeCancellationUntil", "confirmationCode", "latitude", "longitude", "geocodeStatus"];
             Check(hotel.StatusCode == HttpStatusCode.Created && hotelBody.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(hotelFields.Order()), "lodging DTO");
             var hotelId = hotelBody.GetProperty("id").GetGuid();
             Check((await client.PostAsJsonAsync($"{root}/lodging", new { name = "Earlier", checkIn = "2027-02-09", checkOut = "2027-02-10" })).StatusCode == HttpStatusCode.Created &&
@@ -598,11 +749,6 @@ try
 finally
 {
     await app.StopAsync();
-}
-
-static void Check(bool condition, string name)
-{
-    if (!condition) throw new InvalidOperationException($"Failed: {name}");
 }
 
 public sealed class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)

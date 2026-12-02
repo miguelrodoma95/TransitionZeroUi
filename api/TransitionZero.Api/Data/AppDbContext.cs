@@ -14,6 +14,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Lodging> Lodgings => Set<Lodging>();
     public DbSet<CrewMember> CrewMembers => Set<CrewMember>();
     public DbSet<ItineraryItem> ItineraryItems => Set<ItineraryItem>();
+    public DbSet<GeocodeCache> GeocodeCache => Set<GeocodeCache>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -59,6 +60,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasOne(item => item.Trip).WithMany()
                 .HasForeignKey(item => item.TripId).OnDelete(DeleteBehavior.Cascade);
             entity.Property(item => item.CreationOrder).UseIdentityColumn();
+        });
+        builder.Entity<GeocodeCache>(entity =>
+        {
+            entity.Property(item => item.Query).HasMaxLength(450);
+            entity.Property(item => item.Status).HasMaxLength(16);
+            entity.HasIndex(item => item.Query).IsUnique();
         });
     }
 }

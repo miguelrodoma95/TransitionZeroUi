@@ -157,7 +157,7 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
       {!data.lodging.length && <p className={styles.note}>No lodging added yet.</p>}
       <div className={styles.rows}>{data.lodging.map((item) => <div key={item.id} className={styles.row}>
         <strong>{item.name}</strong>{item.address && <p>{item.address}</p>}<p>{formatDate(item.checkIn)} → {formatDate(item.checkOut)}</p>
-        {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{item.freeCancellationUntil && <p>Free cancellation until {formatDate(item.freeCancellationUntil)}</p>}{controls("lodging", item.id)}
+        {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{item.freeCancellationUntil && <p>Free cancellation until {formatDate(item.freeCancellationUntil)}</p>}{item.geocodeStatus === "unresolved" && <p className={styles.note}>Address not found — no map pin.</p>}{controls("lodging", item.id)}
       </div>)}</div>
       {editing?.collection === "lodging" && <form key={editing.id ?? "new-lodging"} className={`${styles.fields} ${styles.editForm}`} onSubmit={(event) => { void save(event); }}>
         {field("Name", "name", lodgingItem?.name, "text", true)}{field("Address (optional)", "address", lodgingItem?.address)}

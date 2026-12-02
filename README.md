@@ -273,3 +273,14 @@ to include anchors or previously saved items outside it. Within each day,
 untimed items precede timed items, then time sorts ascending. Equal times use
 race, lodging, segment, then custom kind order; custom ties use creation order,
 and anchor ties use source ID then kind. Anchor edits belong in Travel & Lodging.
+
+## Map
+
+The itinerary map uses one shared Gen2 Azure Maps account for dev and prod.
+Authentication is Entra-only; subscription keys are disabled and never used.
+Configure its public `AzureMaps:ClientId` in app settings or local User Secrets.
+Authenticated clients obtain short-lived tokens from `GET /api/maps/token`.
+Lodging addresses and itinerary locations are geocoded on write and cached,
+including unresolved searches. `GET /api/trips/{tripId}/map-pins` projects
+existing lodging, itinerary-item, and race locations as pins. Travel segments
+are not pinned in V1.

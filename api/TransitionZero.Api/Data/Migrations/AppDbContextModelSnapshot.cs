@@ -255,6 +255,42 @@ namespace TransitionZero.Api.Data.Migrations
                     b.ToTable("CrewMembers");
                 });
 
+            modelBuilder.Entity("TransitionZero.Api.Data.GeocodeCache", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FormattedAddress")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Query")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Query")
+                        .IsUnique();
+
+                    b.ToTable("GeocodeCache");
+                });
+
             modelBuilder.Entity("TransitionZero.Api.Data.ItineraryItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -276,8 +312,17 @@ namespace TransitionZero.Api.Data.Migrations
                     b.Property<string>("EndTime")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("GeocodeStatus")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
                     b.Property<string>("Location")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<string>("StartTime")
                         .HasColumnType("nvarchar(max)");
@@ -319,6 +364,15 @@ namespace TransitionZero.Api.Data.Migrations
 
                     b.Property<DateOnly?>("FreeCancellationUntil")
                         .HasColumnType("date");
+
+                    b.Property<string>("GeocodeStatus")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<string>("Name")
                         .IsRequired()
