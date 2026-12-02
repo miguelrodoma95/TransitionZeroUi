@@ -10,9 +10,11 @@ import { CreateTrip } from "../components/Trip/CreateTrip";
 import { TripLanding } from "../components/Trip/TripLanding";
 import { MyTrips } from "../components/Trip/MyTrips";
 import { AppShell } from "../components/AppShell/AppShell";
+import { RaceTracker } from "../components/RaceTracker/RaceTracker";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
-import { getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
+import { AuthApiError, getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
+import { createTrackerEntry } from "../services/trackerService";
 import type { AthleteProfile } from "../types";
 import { useAppStyles, useGlobalStyles } from "./App.styles";
 
@@ -47,13 +49,19 @@ export default function App() {
   };
 
   const handleOnboardingComplete = async (selection?: { raceId: string; intent: RaceIntent }) => {
+    if (selection?.intent === "track") await trackRace(selection.raceId);
     const saved = await completeOnboarding();
     setProfile(saved);
     if (selection?.intent === "plan") {
       navigate(`/trips/new?raceId=${encodeURIComponent(selection.raceId)}`);
-    } else {
-      // TODO: Persist tracked race selections when the tracker is available.
-      navigate("/dashboard");
+    } else navigate(selection?.intent === "track" ? "/tracker" : "/dashboard");
+  };
+
+  const trackRace = async (raceId: string) => {
+    try {
+      await createTrackerEntry(raceId);
+    } catch (error) {
+      if (!(error instanceof AuthApiError && error.status === 409)) throw error;
     }
   };
 
@@ -95,13 +103,14 @@ export default function App() {
                 if (intent === "plan") {
                   navigate(`/trips/new?raceId=${encodeURIComponent(raceId)}`);
                 } else {
-                  // TODO: Persist the tracked race when the tracker is available.
-                  void raceId;
+                  await trackRace(raceId);
+                  navigate("/tracker");
                 }
               }} />
             </main>
           } />
           <Route path="/trips" element={<MyTrips />} />
+          <Route path="/tracker" element={<RaceTracker />} />
           <Route path="/trips/new" element={<CreateTrip />} />
           <Route path="/trips/:id" element={profile && <TripLanding profile={profile} onProfileChange={setProfile} />} />
           <Route path="/trips/:id/travel" element={profile && <TripLanding profile={profile} onProfileChange={setProfile} travelTab />} />

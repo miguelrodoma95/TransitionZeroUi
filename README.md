@@ -242,6 +242,15 @@ time, in `H:MM:SS` or `MM:SS` format; null clears both fields. My Trips splits
 trips by their race start date (or arrival when unannounced), using the browser's
 local date. Past trips appear in Race History, where results can be recorded.
 
+## Race Tracker
+
+The tracker is the source of truth for user-asserted entry status: `watching`,
+`entered`, `got-in`, or `didnt-get-in`. Each user can track a race once. An
+entered or confirmed entry can create a linked trip; changing a linked
+ballot-pending entry to `got-in` moves the trip to planning. Changing it to
+`didnt-get-in` offers a choice to remove or keep the ballot-pending trip.
+Removing an entry keeps its linked trip as a regular trip.
+
 ## Travel and lodging
 
 Each owned trip has `travel`, `lodging`, and `crew` collections at

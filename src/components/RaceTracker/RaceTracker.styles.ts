@@ -1,0 +1,25 @@
+import { makeStyles } from "@fluentui/react-components";
+
+export const useRaceTrackerStyles = makeStyles({
+  page: { minHeight: "100vh", backgroundColor: "#f8f6f1", color: "#0f2338" },
+  content: { maxWidth: "1000px", margin: "0 auto", padding: "40px 24px 80px", "@media (max-width: 600px)": { padding: "36px 18px 56px" } },
+  eyebrow: { color: "#23664e", fontSize: "11px", fontWeight: 700, letterSpacing: ".18em", margin: "0 0 12px" },
+  title: { fontSize: "clamp(34px, 5vw, 48px)", letterSpacing: "-.04em", lineHeight: 1.1, margin: "0 0 12px", "& em": { color: "#23664e", fontFamily: "Georgia, serif", fontWeight: 400 } },
+  subtitle: { color: "#69798a", lineHeight: 1.6, margin: "0 0 32px" },
+  list: { display: "grid", gap: "12px" },
+  row: { padding: "22px 24px", backgroundColor: "#fff", border: "1px solid #e6e8e7", borderRadius: "10px", boxShadow: "0 4px 20px rgba(15,35,56,.04)", "@media (max-width: 600px)": { padding: "20px" } },
+  rowMain: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "20px", "@media (max-width: 600px)": { alignItems: "flex-start", flexDirection: "column" } },
+  raceName: { margin: "0 0 6px", fontSize: "17px", fontWeight: 700 },
+  meta: { margin: 0, color: "#69798a", fontSize: "13px" },
+  actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" },
+  statusLabel: { display: "flex", flexDirection: "column", gap: "5px", color: "#5b6b7a", fontSize: "12px", fontWeight: 600 },
+  select: { minHeight: "44px", padding: "0 10px", border: "1px solid #cbd5e1", borderRadius: "6px", backgroundColor: "#fff", color: "#0f2338", fontSize: "13px" },
+  button: { display: "inline-flex", alignItems: "center", justifyContent: "center", minHeight: "44px", border: 0, borderRadius: "6px", padding: "0 16px", backgroundColor: "#132c46", color: "#fff", fontSize: "13px", fontWeight: 600, textDecorationLine: "none", cursor: "pointer", "&:disabled": { opacity: .6, cursor: "wait" } },
+  link: { minHeight: "40px", padding: "0 4px", border: 0, backgroundColor: "transparent", color: "#365d70", fontSize: "13px", fontWeight: 600, cursor: "pointer", textDecorationLine: "underline", "&:disabled": { opacity: .6, cursor: "wait" } },
+  delete: { color: "#a32d2d" },
+  detail: { marginTop: "16px", paddingTop: "12px", borderTop: "1px solid #e6e8e7", color: "#5b6b7a", fontSize: "13px", lineHeight: 1.5, "& p": { margin: "0 0 4px" } },
+  success: { color: "#23664e", fontWeight: 600 },
+  error: { marginTop: "10px", color: "#a32d2d", fontSize: "13px" },
+  dates: { display: "flex", flexWrap: "wrap", alignItems: "end", gap: "10px", marginTop: "10px", "& label": { display: "flex", flexDirection: "column", gap: "5px", color: "#5b6b7a", fontSize: "12px", fontWeight: 600 }, "& input": { minHeight: "44px", padding: "0 10px", border: "1px solid #cbd5e1", borderRadius: "6px", backgroundColor: "#fff", color: "#0f2338" } },
+  empty: { padding: "40px 24px", textAlign: "center", backgroundColor: "#fff", border: "1px solid #e6e8e7", borderRadius: "10px", color: "#69798a", "& p": { margin: "0 0 20px" } },
+});

@@ -48,6 +48,10 @@ try
     Check((await client.GetAsync("/api/races")).StatusCode == HttpStatusCode.Unauthorized, "authorization");
     Check((await client.GetAsync("/api/maps/token")).StatusCode == HttpStatusCode.Unauthorized, "maps token authorization");
     Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "profile authorization");
+    Check((await client.GetAsync("/api/tracker-entries")).StatusCode == HttpStatusCode.Unauthorized, "tracker list authorization");
+    Check((await client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "run-london-marathon" })).StatusCode == HttpStatusCode.Unauthorized, "tracker create authorization");
+    Check((await client.PatchAsJsonAsync($"/api/tracker-entries/{Guid.NewGuid()}", new { status = "entered" })).StatusCode == HttpStatusCode.Unauthorized, "tracker update authorization");
+    Check((await client.DeleteAsync($"/api/tracker-entries/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, "tracker delete authorization");
     Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "hyrox-chicago" })).StatusCode == HttpStatusCode.Unauthorized, "trip authorization");
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}", new { name = "Trip" })).StatusCode == HttpStatusCode.Unauthorized, "trip update authorization");
     Check((await client.DeleteAsync($"/api/trips/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, "trip delete authorization");
@@ -130,6 +134,8 @@ try
     await TestProfile();
     currentSection = "trips";
     await TestTrips();
+    currentSection = "TestTracker";
+    await TestTracker();
     currentSection = "travel and lodging";
     await TestTravelDetails();
     currentSection = "itinerary";
@@ -505,11 +511,11 @@ try
         var monthOnly = await db.RaceEvents.FirstAsync(r => r.EntryType == "open" && r.NextDate == null);
         var now = DateTimeOffset.UtcNow;
         var entered = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "run-london-marathon", Status = "entered", CreatedAt = now, UpdatedAt = now };
-        var watching = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "run-london-marathon", Status = "watching", CreatedAt = now, UpdatedAt = now };
-        var gotIn = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "run-london-marathon", Status = "got-in", CreatedAt = now, UpdatedAt = now };
-        var didntGetIn = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "run-london-marathon", Status = "didnt-get-in", CreatedAt = now, UpdatedAt = now };
+        var watching = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "hyrox-paris", Status = "watching", CreatedAt = now, UpdatedAt = now };
+        var gotIn = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "swim-great-north-swim", Status = "got-in", CreatedAt = now, UpdatedAt = now };
+        var didntGetIn = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "hyrox-chicago", Status = "didnt-get-in", CreatedAt = now, UpdatedAt = now };
         var otherEntry = new TrackerEntry { Id = Guid.NewGuid(), UserId = otherId, RaceId = "run-london-marathon", Status = "entered", CreatedAt = now, UpdatedAt = now };
-        var concurrent = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "run-london-marathon", Status = "entered", CreatedAt = now, UpdatedAt = now };
+        var concurrent = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = "hyrox-london", Status = "entered", CreatedAt = now, UpdatedAt = now };
         db.TrackerEntries.AddRange(entered, watching, gotIn, didntGetIn, otherEntry, concurrent);
         await db.SaveChangesAsync();
         client.DefaultRequestHeaders.Add("X-Test-User", id);
@@ -601,8 +607,8 @@ try
             var confirmed = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = gotIn.Id });
             var confirmedTrip = await confirmed.Content.ReadFromJsonAsync<JsonElement>();
             Check(confirmed.StatusCode == HttpStatusCode.Created && confirmedTrip.GetProperty("status").GetString() == "planning" &&
-                confirmedTrip.GetProperty("arriveDate").GetString() == "2027-04-23" &&
-                confirmedTrip.GetProperty("departDate").GetString() == "2027-04-27", "confirmed tracker multi-day defaults");
+                confirmedTrip.GetProperty("arriveDate").GetString() == "2027-06-10" &&
+                confirmedTrip.GetProperty("departDate").GetString() == "2027-06-15", "confirmed tracker multi-day defaults");
             var manual = await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "  Local race ", city = "  Seattle ", raceDate = "2028-05-01" } });
             var manualTrip = await manual.Content.ReadFromJsonAsync<JsonElement>();
             Check(manual.StatusCode == HttpStatusCode.Created && manualTrip.GetProperty("status").GetString() == "planning" &&
@@ -686,6 +692,194 @@ try
             await db.SaveChangesAsync();
             db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(t => t.UserId == id || t.UserId == otherId).ToListAsync());
             db.Users.RemoveRange(await db.Users.Where(u => u.Id == id || u.Id == otherId).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
+
+    async Task TestTracker()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        db.Users.AddRange(
+            new ApplicationUser { Id = owner, Email = $"{owner}@example.invalid", UserName = owner },
+            new ApplicationUser { Id = other, Email = $"{other}@example.invalid", UserName = other });
+        await db.SaveChangesAsync();
+
+        void SetUser(string userId)
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", userId);
+        }
+
+        async Task<JsonElement> CreateEntry(string raceId)
+        {
+            var response = await client.PostAsJsonAsync("/api/tracker-entries", new { raceId });
+            Check(response.StatusCode == HttpStatusCode.Created, $"create tracker entry for {raceId}");
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        async Task<JsonElement> SetStatus(Guid entryId, string status)
+        {
+            var response = await client.PatchAsJsonAsync($"/api/tracker-entries/{entryId}", new { status });
+            Check(response.StatusCode == HttpStatusCode.OK, $"set tracker status {status}");
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+
+        try
+        {
+            SetUser(owner);
+            Check((await GetArray("/api/tracker-entries")).Length == 0, "tracker initially empty");
+            Check((await client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "unknown-race" })).StatusCode == HttpStatusCode.BadRequest, "unknown tracker race");
+            var ballotRace = all.Single(r => r.GetProperty("id").GetString() == "run-london-marathon");
+            var ballot = await CreateEntry("run-london-marathon");
+            var ballotId = ballot.GetProperty("id").GetGuid();
+            string[] trackerFields = ["id", "raceId", "status", "raceName", "discipline", "city", "country",
+                "entryType", "raceStartDate", "raceEndDate", "typicalMonth", "linkedTripId", "linkedTripStatus", "creationOrder"];
+            Check(ballot.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(trackerFields.Order()), "tracker DTO shape");
+            Check(ballot.GetProperty("raceId").GetString() == "run-london-marathon" &&
+                ballot.GetProperty("status").GetString() == "watching" &&
+                ballot.GetProperty("linkedTripId").ValueKind == JsonValueKind.Null &&
+                ballot.GetProperty("linkedTripStatus").ValueKind == JsonValueKind.Null &&
+                ballot.GetProperty("creationOrder").GetInt64() > 0, "new tracker defaults");
+            var snapshotFields = new (string entry, string race)[]
+            {
+                ("raceName", "name"), ("discipline", "discipline"), ("city", "city"), ("country", "country"),
+                ("entryType", "entryType"), ("raceStartDate", "nextDate"), ("raceEndDate", "nextEndDate"),
+                ("typicalMonth", "typicalMonth")
+            };
+            Check(snapshotFields.All(pair => ballot.GetProperty(pair.entry).ToString() == ballotRace.GetProperty(pair.race).ToString()),
+                "tracker snapshots match catalog");
+            db.ChangeTracker.Clear();
+            var stored = await db.TrackerEntries.SingleAsync(e => e.Id == ballotId);
+            Check(stored.UserId == owner && stored.RaceId == "run-london-marathon" && stored.Status == "watching", "tracker owner and status persisted");
+            Check(stored.RaceName == ballotRace.GetProperty("name").GetString() &&
+                stored.Discipline == ballotRace.GetProperty("discipline").GetString() &&
+                stored.City == ballotRace.GetProperty("city").GetString() &&
+                stored.Country == ballotRace.GetProperty("country").GetString() &&
+                stored.EntryType == ballotRace.GetProperty("entryType").GetString() &&
+                stored.RaceStartDate == DateOnly.Parse(ballotRace.GetProperty("nextDate").GetString()!) &&
+                stored.RaceEndDate == DateOnly.Parse(ballotRace.GetProperty("nextEndDate").GetString()!) &&
+                stored.TypicalMonth == ballotRace.GetProperty("typicalMonth").GetInt32(), "tracker snapshots persisted");
+            stored.RaceName = "Saved race snapshot";
+            await db.SaveChangesAsync();
+            Check((await GetArray("/api/tracker-entries")).Single(e => e.GetProperty("id").GetGuid() == ballotId)
+                .GetProperty("raceName").GetString() == "Saved race snapshot", "stored snapshot takes precedence over catalog");
+            Check((await client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "run-london-marathon" })).StatusCode == HttpStatusCode.Conflict, "duplicate tracker race");
+            var open = await CreateEntry("hyrox-chicago");
+            Check(open.GetProperty("entryType").GetString() == "open", "open race can be tracked");
+            var duplicates = await Task.WhenAll(
+                client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "hyrox-paris" }),
+                client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "hyrox-paris" }));
+            Check(duplicates.Count(r => r.StatusCode == HttpStatusCode.Created) == 1 &&
+                duplicates.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1, "concurrent duplicate tracker race");
+            var concurrentEntry = await duplicates.Single(r => r.StatusCode == HttpStatusCode.Created).Content.ReadFromJsonAsync<JsonElement>();
+            Check((await client.DeleteAsync($"/api/tracker-entries/{concurrentEntry.GetProperty("id").GetGuid()}")).StatusCode == HttpStatusCode.NoContent,
+                "delete concurrent tracker fixture");
+            foreach (var invalid in new[] { "", "Entered", "invalid" })
+                Check((await client.PatchAsJsonAsync($"/api/tracker-entries/{ballotId}", new { status = invalid })).StatusCode == HttpStatusCode.BadRequest, "invalid tracker status");
+            Check((await client.PatchAsJsonAsync($"/api/tracker-entries/{ballotId}", new { status = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "null tracker status");
+            Check((await client.PatchAsJsonAsync($"/api/tracker-entries/{Guid.NewGuid()}", new { status = "entered" })).StatusCode == HttpStatusCode.NotFound, "missing tracker update");
+            Check((await client.DeleteAsync($"/api/tracker-entries/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.NotFound, "missing tracker delete");
+
+            SetUser(other);
+            var otherEntry = await CreateEntry("run-london-marathon");
+            var otherEntryId = otherEntry.GetProperty("id").GetGuid();
+            Check((await GetArray("/api/tracker-entries")).Select(e => e.GetProperty("id").GetGuid()).SequenceEqual(new[] { otherEntryId }), "other user's list isolated");
+            Check((await client.PatchAsJsonAsync($"/api/tracker-entries/{ballotId}", new { status = "entered" })).StatusCode == HttpStatusCode.NotFound, "other user's tracker update");
+            Check((await client.DeleteAsync($"/api/tracker-entries/{ballotId}")).StatusCode == HttpStatusCode.NotFound, "other user's tracker delete");
+            SetUser(owner);
+            Check((await GetArray("/api/tracker-entries")).All(e => e.GetProperty("id").GetGuid() != otherEntryId), "owner list excludes other user's entry");
+            Check((await client.PatchAsJsonAsync($"/api/tracker-entries/{otherEntryId}", new { status = "entered" })).StatusCode == HttpStatusCode.NotFound &&
+                (await client.DeleteAsync($"/api/tracker-entries/{otherEntryId}")).StatusCode == HttpStatusCode.NotFound, "owner cannot modify other user's entry");
+
+            var legacyRace = all.Single(r => r.GetProperty("id").GetString() == "hyrox-paris");
+            var now = DateTimeOffset.UtcNow;
+            var legacy = new TrackerEntry { Id = Guid.NewGuid(), UserId = other, RaceId = "hyrox-paris",
+                Status = "watching", CreatedAt = now, UpdatedAt = now };
+            db.TrackerEntries.Add(legacy);
+            await db.SaveChangesAsync();
+            SetUser(other);
+            var legacyResponse = (await GetArray("/api/tracker-entries")).Single(e => e.GetProperty("id").GetGuid() == legacy.Id);
+            Check(snapshotFields.All(pair => legacyResponse.GetProperty(pair.entry).ToString() == legacyRace.GetProperty(pair.race).ToString()),
+                "legacy null snapshots fall back to catalog");
+            SetUser(owner);
+
+            var entered = await SetStatus(ballotId, "entered");
+            Check(entered.GetProperty("status").GetString() == "entered", "entered response");
+            var tripResponse = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = ballotId });
+            Check(tripResponse.StatusCode == HttpStatusCode.Created, "create trip from tracker");
+            var trip = await tripResponse.Content.ReadFromJsonAsync<JsonElement>();
+            var tripId = trip.GetProperty("id").GetGuid();
+            Check(trip.GetProperty("status").GetString() == "ballot-pending" && trip.GetProperty("trackerEntryId").GetGuid() == ballotId, "entered trip pending");
+            Check((await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = ballotId })).StatusCode == HttpStatusCode.Conflict, "duplicate linked trip");
+            var gotIn = await SetStatus(ballotId, "got-in");
+            Check(gotIn.GetProperty("status").GetString() == "got-in" &&
+                gotIn.GetProperty("linkedTripId").GetGuid() == tripId &&
+                gotIn.GetProperty("linkedTripStatus").GetString() == "planning", "got-in response links planning trip");
+            Check((await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}")).GetProperty("status").GetString() == "planning", "got-in persists trip status");
+            var listedLinked = (await GetArray("/api/tracker-entries")).Single(e => e.GetProperty("id").GetGuid() == ballotId);
+            Check(listedLinked.GetProperty("linkedTripId").GetGuid() == tripId &&
+                listedLinked.GetProperty("linkedTripStatus").GetString() == "planning", "list includes linked trip");
+            var watching = await SetStatus(ballotId, "watching");
+            Check(watching.GetProperty("linkedTripStatus").GetString() == "planning", "other transitions do not reverse planning");
+
+            var secondRace = all.First(r => r.GetProperty("entryType").GetString() == "ballot" &&
+                r.GetProperty("nextDate").ValueKind != JsonValueKind.Null &&
+                r.GetProperty("id").GetString() != "run-london-marathon");
+            var second = await CreateEntry(secondRace.GetProperty("id").GetString()!);
+            var secondId = second.GetProperty("id").GetGuid();
+            await SetStatus(secondId, "entered");
+            var pendingResponse = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = secondId });
+            Check(pendingResponse.StatusCode == HttpStatusCode.Created, "create second ballot trip");
+            var pendingTrip = await pendingResponse.Content.ReadFromJsonAsync<JsonElement>();
+            var pendingId = pendingTrip.GetProperty("id").GetGuid();
+            Check(pendingTrip.GetProperty("status").GetString() == "ballot-pending", "second trip pending");
+            var unsuccessful = await SetStatus(secondId, "didnt-get-in");
+            Check(unsuccessful.GetProperty("linkedTripId").GetGuid() == pendingId &&
+                unsuccessful.GetProperty("linkedTripStatus").GetString() == "ballot-pending", "unsuccessful entry retains pending trip");
+            Check((await client.GetFromJsonAsync<JsonElement>($"/api/trips/{pendingId}")).GetProperty("status").GetString() == "ballot-pending", "unsuccessful trip not deleted or changed");
+            Check((await client.DeleteAsync($"/api/tracker-entries/{secondId}")).StatusCode == HttpStatusCode.NoContent, "delete linked tracker entry");
+            Check((await GetArray("/api/tracker-entries")).All(e => e.GetProperty("id").GetGuid() != secondId) &&
+                (await client.PatchAsJsonAsync($"/api/tracker-entries/{secondId}", new { status = "entered" })).StatusCode == HttpStatusCode.NotFound, "deleted tracker entry absent");
+            var unlinked = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{pendingId}");
+            Check(unlinked.GetProperty("trackerEntryId").ValueKind == JsonValueKind.Null &&
+                unlinked.GetProperty("status").GetString() == "planning", "pending trip survives deletion unlinked and planning");
+            Check((await client.DeleteAsync($"/api/tracker-entries/{ballotId}")).StatusCode == HttpStatusCode.NoContent, "delete entry with planning trip");
+            var unlinkedPlanning = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}");
+            Check(unlinkedPlanning.GetProperty("trackerEntryId").ValueKind == JsonValueKind.Null &&
+                unlinkedPlanning.GetProperty("status").GetString() == "planning", "planning trip survives deletion");
+
+            var months = all.Where(r => r.GetProperty("nextDate").ValueKind == JsonValueKind.Null)
+                .OrderBy(r => r.GetProperty("name").GetString(), StringComparer.Ordinal).Take(2).ToArray();
+            Check(months.Length == 2, "month-only catalog fixtures");
+            await CreateEntry(months[1].GetProperty("id").GetString()!);
+            await CreateEntry(months[0].GetProperty("id").GetString()!);
+            var dated = all.First(r => r.GetProperty("nextDate").ValueKind != JsonValueKind.Null &&
+                r.GetProperty("id").GetString() != "hyrox-chicago" && r.GetProperty("id").GetString() != secondRace.GetProperty("id").GetString() &&
+                r.GetProperty("id").GetString() != "run-london-marathon");
+            await CreateEntry(dated.GetProperty("id").GetString()!);
+            var list = await GetArray("/api/tracker-entries");
+            var datedEntries = list.Where(e => e.GetProperty("raceStartDate").ValueKind != JsonValueKind.Null).ToArray();
+            var monthEntries = list.Where(e => e.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null).ToArray();
+            Check(list.Length == 4 && list.Take(datedEntries.Length).All(e => e.GetProperty("raceStartDate").ValueKind != JsonValueKind.Null),
+                "dated entries precede month-only entries");
+            var dates = datedEntries.Select(e => e.GetProperty("raceStartDate").GetString()).ToArray();
+            Check(dates.SequenceEqual(dates.Order(StringComparer.Ordinal)), "tracker dates ascending");
+            var names = monthEntries.Select(e => e.GetProperty("raceName").GetString()).ToArray();
+            Check(names.SequenceEqual(names.Order(StringComparer.OrdinalIgnoreCase)), "month-only entries ordered by name");
+            Check(list.All(e => e.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(trackerFields.Order())), "tracker list DTO shape");
+            Console.WriteLine("Passed: tracker auth, snapshots, duplicate, owner isolation, status, trip lifecycle, unlink and ordering.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner || t.UserId == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(e => e.UserId == owner || e.UserId == other).ToListAsync());
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner || u.Id == other).ToListAsync());
             await db.SaveChangesAsync();
         }
     }

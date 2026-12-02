@@ -459,16 +459,46 @@ namespace TransitionZero.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("City")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Country")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("CreationOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CreationOrder"));
+
+                    b.Property<string>("Discipline")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EntryType")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly?>("RaceEndDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("RaceId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("RaceName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly?>("RaceStartDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("TypicalMonth")
+                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
@@ -481,7 +511,8 @@ namespace TransitionZero.Api.Data.Migrations
 
                     b.HasIndex("RaceId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "RaceId")
+                        .IsUnique();
 
                     b.ToTable("TrackerEntries");
                 });
