@@ -96,7 +96,7 @@ export default function App() {
         <Route element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
           <AppShell profile={profile} onSignOut={handleSignOut}><Outlet /></AppShell>
         ) : <Navigate to="/sign-in" replace />}>
-          <Route path="/dashboard" element={profile && <Dashboard profile={profile} onSignOut={handleSignOut} onPlanRace={() => navigate("/races")} />} />
+          <Route path="/dashboard" element={profile && <Dashboard profile={profile} onPlanRace={() => navigate("/races")} />} />
           <Route path="/races" element={
             <main className={styles.racePage}>
               <RacePicker variant="dashboard" onSelect={async (raceId, intent) => {

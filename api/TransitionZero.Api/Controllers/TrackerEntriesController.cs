@@ -23,11 +23,7 @@ public sealed class TrackerEntriesController(AppDbContext db) : ControllerBase
         var trips = await db.Trips.AsNoTracking()
             .Where(t => t.UserId == userId && t.TrackerEntryId != null)
             .ToDictionaryAsync(t => t.TrackerEntryId!.Value, ct);
-        var responses = entries.Select(e => ToResponse(e, trips.GetValueOrDefault(e.Id)))
-            .OrderBy(e => e.RaceStartDate is null)
-            .ThenBy(e => e.RaceStartDate)
-            .ThenBy(e => e.RaceName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(e => e.CreationOrder).ToList();
+        var responses = OrderResponses(entries.Select(e => ToResponse(e, trips.GetValueOrDefault(e.Id)))).ToList();
         return Ok(responses);
     }
 
@@ -106,7 +102,13 @@ public sealed class TrackerEntriesController(AppDbContext db) : ControllerBase
     private BadRequestObjectResult Invalid(string message) =>
         BadRequest(new ProblemDetails { Title = message, Status = 400 });
 
-    private static TrackerEntryResponse ToResponse(TrackerEntry entry, Trip? trip) =>
+    internal static IOrderedEnumerable<TrackerEntryResponse> OrderResponses(IEnumerable<TrackerEntryResponse> entries) =>
+        entries.OrderBy(e => e.RaceStartDate is null)
+            .ThenBy(e => e.RaceStartDate)
+            .ThenBy(e => e.RaceName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(e => e.CreationOrder);
+
+    internal static TrackerEntryResponse ToResponse(TrackerEntry entry, Trip? trip) =>
         new(entry.Id, entry.RaceId, entry.Status, entry.RaceName ?? entry.Race.Name,
             entry.Discipline ?? entry.Race.Discipline, entry.City ?? entry.Race.City,
             entry.Country ?? entry.Race.Country, entry.EntryType ?? entry.Race.EntryType,
