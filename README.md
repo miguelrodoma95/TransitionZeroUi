@@ -283,13 +283,22 @@ untimed items precede timed items, then time sorts ascending. Equal times use
 race, lodging, segment, then custom kind order; custom ties use creation order,
 and anchor ties use source ID then kind. Anchor edits belong in Travel & Lodging.
 
+## Gear checklist
+
+Each trip has its own gear items at `/api/trips/{tripId}/gear-items`.
+From an empty list, athletes can seed a static starter template on request;
+the catalog race's discipline selects the template, while manual trips use a
+generic one. Items can be edited, checked, or removed, and deleting the trip
+cascades to its gear list.
+
 ## Map
 
 The itinerary map uses one shared Gen2 Azure Maps account for dev and prod.
 Authentication is Entra-only; subscription keys are disabled and never used.
 Configure its public `AzureMaps:ClientId` in app settings or local User Secrets.
 Authenticated clients obtain short-lived tokens from `GET /api/maps/token`.
-Lodging addresses and itinerary locations are geocoded on write and cached,
-including unresolved searches. `GET /api/trips/{tripId}/map-pins` projects
+Lodging addresses and itinerary locations offer place picks whose coordinates
+are stored on save. Free text falls back to trip-city-biased geocoding, with
+results cached, including unresolved searches. `GET /api/trips/{tripId}/map-pins` projects
 existing lodging, itinerary-item, and race locations as pins. Travel segments
 are not pinned in V1.

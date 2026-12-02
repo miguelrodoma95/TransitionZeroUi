@@ -255,6 +255,43 @@ namespace TransitionZero.Api.Data.Migrations
                     b.ToTable("CrewMembers");
                 });
 
+            modelBuilder.Entity("TransitionZero.Api.Data.GearItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<long>("CreationOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("CreationOrder"));
+
+                    b.Property<bool>("IsChecked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("GearItems");
+                });
+
             modelBuilder.Entity("TransitionZero.Api.Data.GeocodeCache", b =>
                 {
                     b.Property<Guid>("Id")
@@ -697,6 +734,17 @@ namespace TransitionZero.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("TransitionZero.Api.Data.CrewMember", b =>
+                {
+                    b.HasOne("TransitionZero.Api.Data.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TransitionZero.Api.Data.GearItem", b =>
                 {
                     b.HasOne("TransitionZero.Api.Data.Trip", "Trip")
                         .WithMany()

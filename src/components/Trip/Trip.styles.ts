@@ -85,4 +85,12 @@ export const useTripStyles = makeStyles({
   racePill: { backgroundColor: "#132c46", color: "#fff" },
   dayMarker: { color: "#23664e", fontSize: "12px", fontWeight: 700 },
   itineraryTime: { color: "#516478", fontSize: "13px", fontWeight: 700 },
+  gearProgress: { color: "#516478", fontSize: "13px", "& progress": { width: "100%", height: "6px", accentColor: "#23664e" } },
+  gearEmpty: { display: "grid", justifyItems: "start", gap: "12px", "& p": { margin: 0 } },
+  gearGroup: { marginTop: "24px", "& h3": { fontSize: "14px", margin: "0 0 8px" } },
+  gearRow: { borderTop: "1px solid #e6e8e7", padding: "14px 0", display: "grid", gap: "10px", fontSize: "13px" },
+  gearLabel: { display: "flex", alignItems: "center", gap: "10px", fontSize: "14px", "& input": { width: "18px", height: "18px", accentColor: "#23664e" } },
+  gearChecked: { color: "#718194", textDecorationLine: "line-through" },
+  locationPicker: { position: "relative" },
+  locationSuggestions: { position: "absolute", zIndex: 5, top: "100%", left: 0, right: 0, margin: 0, padding: "4px", listStyleType: "none", backgroundColor: "#fff", border: "1px solid #ccd5d5", borderRadius: "5px", boxShadow: "0 6px 16px rgba(15,35,56,.14)", maxHeight: "260px", overflowY: "auto", "& button": { width: "100%", display: "grid", gap: "4px", padding: "10px", border: 0, backgroundColor: "#fff", color: "#0f2338", textAlign: "left", cursor: "pointer", "&:hover, &:focus": { backgroundColor: "#f0f4f6" } }, "& span": { color: "#667988", fontSize: "12px" } },
 });

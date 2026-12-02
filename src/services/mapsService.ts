@@ -14,6 +14,18 @@ export interface MapPin {
   longitude: number;
 }
 
+export interface PlaceCandidate {
+  name: string | null;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export function searchPlaces(tripId: string, query: string, signal?: AbortSignal): Promise<PlaceCandidate[]> {
+  const params = new URLSearchParams({ q: query, tripId });
+  return request(`/api/maps/search?${params.toString()}`, { signal }, true);
+}
+
 let cachedToken: MapsToken | null = null;
 let tokenRequest: Promise<MapsToken> | null = null;
 const refreshWindowMs = 5 * 60 * 1000;

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -7,7 +8,9 @@ using Azure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using TransitionZero.Api.Controllers;
 using TransitionZero.Api.Data;
@@ -140,9 +143,10 @@ try
     await TestTravelDetails();
     currentSection = "itinerary";
     await TestItinerary();
+    currentSection = "TestGear";
+    await TestGear();
     currentSection = "TestMap";
     await TestMap();
-    Console.WriteLine("Passed: authorization, 74 total, 14 run, 10 featured, 3 London, combined filters, contract, dates, 404, 400.");
     Console.WriteLine("Harness results:");
     foreach (var section in sectionPasses)
         Console.WriteLine($"{section.Key}: {section.Value} passed, 0 failed.");
@@ -150,6 +154,160 @@ try
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
+
+    async Task TestGear()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        var unknownRaceId = $"gear-test-{Guid.NewGuid():N}";
+        db.Users.AddRange(new ApplicationUser { Id = owner, UserName = owner, Email = $"{owner}@example.invalid" },
+            new ApplicationUser { Id = other, UserName = other, Email = $"{other}@example.invalid" });
+        await db.SaveChangesAsync();
+        try
+        {
+            var anonymousPath = $"/api/trips/{Guid.NewGuid()}/gear-items";
+            client.DefaultRequestHeaders.Remove("X-Test-Auth");
+            Check((await client.GetAsync(anonymousPath)).StatusCode == HttpStatusCode.Unauthorized, "gear anonymous GET");
+            Check((await client.PostAsJsonAsync(anonymousPath, new { name = "X", category = "Y" })).StatusCode == HttpStatusCode.Unauthorized, "gear anonymous POST");
+            client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+            client.DefaultRequestHeaders.Add("X-Test-User", owner);
+
+            async Task<Guid> NewTrip(string? discipline = null)
+            {
+                object input = discipline is null
+                    ? new { manualRace = new { name = "Gear test", city = "Chicago", raceDate = "2027-02-12" }, arriveDate = "2027-02-10", departDate = "2027-02-14" }
+                    : new { raceId = all.First(x => x.GetProperty("discipline").GetString() == discipline &&
+                        x.GetProperty("entryType").GetString() == "open").GetProperty("id").GetString(),
+                        arriveDate = "2027-02-10", departDate = "2027-02-14" };
+                var response = await client.PostAsJsonAsync("/api/trips", input);
+                Check(response.StatusCode == HttpStatusCode.Created, "gear test trip");
+                return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            }
+
+            var trip = await NewTrip();
+            var anotherTrip = await NewTrip();
+            var path = $"/api/trips/{trip}/gear-items";
+            foreach (var invalid in new object[] {
+                new { name = " ", category = "Kit" }, new { name = "Shoe", category = " " },
+                new { name = new string('x', 121), category = "Kit" },
+                new { name = "Shoe", category = new string('x', 61) }
+            })
+                Check((await client.PostAsJsonAsync(path, invalid)).StatusCode == HttpStatusCode.BadRequest, "gear invalid create");
+            var created = await client.PostAsJsonAsync(path, new { name = " Shoes ", category = " Kit " });
+            var item = await created.Content.ReadFromJsonAsync<JsonElement>();
+            string[] fields = ["id", "name", "category", "isChecked", "creationOrder"];
+            Check(created.StatusCode == HttpStatusCode.Created &&
+                item.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(fields.Order()) &&
+                item.GetProperty("name").GetString() == "Shoes" && item.GetProperty("category").GetString() == "Kit" &&
+                !item.GetProperty("isChecked").GetBoolean(), "gear create DTO and trim");
+            var id = item.GetProperty("id").GetGuid();
+            Check((await client.PostAsync($"{path}/seed-template", null)).StatusCode == HttpStatusCode.Conflict, "manual item prevents seed");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { name = " Trainers ", category = " Run " })).StatusCode == HttpStatusCode.OK, "gear rename");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { isChecked = true })).StatusCode == HttpStatusCode.OK, "gear check");
+            var reloaded = (await GetArray(path)).Single();
+            Check(reloaded.GetProperty("name").GetString() == "Trainers" && reloaded.GetProperty("category").GetString() == "Run" &&
+                reloaded.GetProperty("isChecked").GetBoolean(), "gear patch persisted");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { name = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "gear null name");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { category = (string?)null })).StatusCode == HttpStatusCode.BadRequest, "gear null category");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { isChecked = (bool?)null })).StatusCode == HttpStatusCode.BadRequest, "gear null check");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { isChecked = "true" })).StatusCode == HttpStatusCode.BadRequest, "gear invalid check type");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{anotherTrip}/gear-items/{id}", new { name = "X" })).StatusCode == HttpStatusCode.NotFound, "gear wrong trip PATCH");
+            Check((await client.DeleteAsync($"/api/trips/{anotherTrip}/gear-items/{id}")).StatusCode == HttpStatusCode.NotFound, "gear wrong trip DELETE");
+
+            client.DefaultRequestHeaders.Remove("X-Test-User"); client.DefaultRequestHeaders.Add("X-Test-User", other);
+            Check((await client.GetAsync(path)).StatusCode == HttpStatusCode.NotFound, "gear wrong owner GET");
+            Check((await client.PostAsJsonAsync(path, new { name = "X", category = "Y" })).StatusCode == HttpStatusCode.NotFound, "gear wrong owner POST");
+            Check((await client.PatchAsJsonAsync($"{path}/{id}", new { name = "X" })).StatusCode == HttpStatusCode.NotFound, "gear wrong owner PATCH");
+            Check((await client.DeleteAsync($"{path}/{id}")).StatusCode == HttpStatusCode.NotFound, "gear wrong owner DELETE");
+            Check((await client.PostAsync($"{path}/seed-template", null)).StatusCode == HttpStatusCode.NotFound, "gear wrong owner seed");
+            client.DefaultRequestHeaders.Remove("X-Test-User"); client.DefaultRequestHeaders.Add("X-Test-User", owner);
+            Check((await client.DeleteAsync($"{path}/{id}")).StatusCode == HttpStatusCode.NoContent, "gear delete");
+            Check((await GetArray(path)).All(x => x.GetProperty("id").GetGuid() != id), "gear delete persisted");
+
+            var run = await NewTrip("run");
+            var runPath = $"/api/trips/{run}/gear-items";
+            var seeded = await client.PostAsync($"{runPath}/seed-template", null);
+            var runItems = (await seeded.Content.ReadFromJsonAsync<JsonElement[]>())!;
+            Check(seeded.StatusCode == HttpStatusCode.Created, "run seed created");
+            Check(runItems.Length == 16, "run seed count");
+            Check(runItems.All(x => x.GetProperty("name").GetString() != "Wetsuit") &&
+                runItems.Any(x => x.GetProperty("name").GetString() == "Blister plasters"), "run template contents");
+            Check((await GetArray(runPath)).Select(x => x.GetProperty("id").GetGuid()).SequenceEqual(
+                runItems.Select(x => x.GetProperty("id").GetGuid())), "run seed ordering");
+            Check((await client.PostAsync($"{runPath}/seed-template", null)).StatusCode == HttpStatusCode.Conflict, "repeat seed conflict");
+            var generic = await client.PostAsync($"/api/trips/{anotherTrip}/gear-items/seed-template", null);
+            Check(generic.StatusCode == HttpStatusCode.Created &&
+                (await generic.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == 12, "generic seed count");
+            var tri = await NewTrip("triathlon");
+            var triSeed = await client.PostAsync($"/api/trips/{tri}/gear-items/seed-template", null);
+            var triItems = (await triSeed.Content.ReadFromJsonAsync<JsonElement[]>())!;
+            Check(triSeed.StatusCode == HttpStatusCode.Created && triItems.Any(x =>
+                x.GetProperty("name").GetString() == "Wetsuit" && x.GetProperty("category").GetString() == "Swim"), "triathlon wetsuit");
+            Check(triItems.Select(x => x.GetProperty("category").GetString()).Distinct()
+                .SequenceEqual(new[] { "Swim", "Bike", "Run", "Nutrition", "Transition", "Documents" }), "triathlon category order");
+            foreach (var (discipline, count) in new[] { ("hyrox", 14), ("cycling", 17), ("swim", 15) })
+            {
+                var catalogTrip = await NewTrip(discipline);
+                var result = await client.PostAsync($"/api/trips/{catalogTrip}/gear-items/seed-template", null);
+                Check(result.StatusCode == HttpStatusCode.Created &&
+                    (await result.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == count, $"{discipline} seed count");
+            }
+            db.RaceEvents.Add(new RaceEvent
+            {
+                Id = unknownRaceId, Name = "Gear test race", Discipline = "unknown", City = "Chicago",
+                Country = "USA", DistanceLabel = "Test", EntryType = "open", TypicalMonth = 2,
+                Source = "integration test", LastVerified = new DateOnly(2027, 1, 1)
+            });
+            await db.SaveChangesAsync();
+            var unknownTripResponse = await client.PostAsJsonAsync("/api/trips", new
+            {
+                raceId = unknownRaceId, arriveDate = "2027-02-10", departDate = "2027-02-14"
+            });
+            Check(unknownTripResponse.StatusCode == HttpStatusCode.Created, "unknown discipline trip");
+            var unknownTrip = (await unknownTripResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            var unknownSeed = await client.PostAsync($"/api/trips/{unknownTrip}/gear-items/seed-template", null);
+            Check(unknownSeed.StatusCode == HttpStatusCode.Created &&
+                (await unknownSeed.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == 12, "unknown discipline generic fallback");
+            var missingRaceTrip = await NewTrip("run");
+            var interceptor = new MissingRaceLookupInterceptor();
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connection)
+                .AddInterceptors(interceptor).Options;
+            await using var missingRaceDb = new AppDbContext(options);
+            var controller = new GearController(missingRaceDb)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext
+                    {
+                        User = new ClaimsPrincipal(new ClaimsIdentity(
+                            [new Claim(ClaimTypes.NameIdentifier, owner)], "test"))
+                    }
+                }
+            };
+            var missingSeed = await controller.Seed(missingRaceTrip, CancellationToken.None);
+            Check(interceptor.Applied && missingSeed is CreatedResult &&
+                await db.GearItems.AsNoTracking().CountAsync(x => x.TripId == missingRaceTrip) == 12,
+                "missing race generic fallback");
+            Check((await client.DeleteAsync($"/api/trips/{run}")).StatusCode == HttpStatusCode.NoContent, "gear cascade trip delete");
+            await using var fresh = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+            Check(!await fresh.GearItems.AnyAsync(x => x.TripId == run), "gear cascade fresh context");
+            Console.WriteLine("Checked: gear authorization, CRUD, validation, templates, order and cascade.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            if (!client.DefaultRequestHeaders.Contains("X-Test-Auth")) client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner || t.UserId == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner || u.Id == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.RaceEvents.RemoveRange(await db.RaceEvents.Where(r => r.Id == unknownRaceId).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
 
     async Task TestMap()
     {
@@ -191,6 +349,91 @@ try
         var root = $"/api/trips/{trip}";
         try
         {
+            client.DefaultRequestHeaders.Remove("X-Test-Auth");
+            Check((await client.GetAsync($"/api/maps/search?q=Chicago&tripId={trip}")).StatusCode == HttpStatusCode.Unauthorized,
+                "place search authorization");
+            client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+            Check((await client.GetAsync($"/api/maps/search?q=Chicago&tripId={otherTrip}")).StatusCode == HttpStatusCode.NotFound,
+                "place search ownership");
+            var shortSearch = await client.GetAsync($"/api/maps/search?q=%20ab%20&tripId={trip}");
+            Check(shortSearch.StatusCode == HttpStatusCode.OK &&
+                (await shortSearch.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == 0, "short place search");
+            var places = await GetArray($"/api/maps/search?q=McCormick%20Place&tripId={trip}");
+            Check(places.Length > 0 && places[0].GetProperty("address").GetString()!.Contains("Chicago", StringComparison.OrdinalIgnoreCase),
+                "Chicago place search first result");
+
+            var fixtureTrip = await db.Trips.AsNoTracking().SingleAsync(x => x.Id == trip);
+            fixtureTrip.Country = "United States";
+            Check(LocationGeocoding.BiasedQuery("McCormick Place", fixtureTrip) == "McCormick Place, Chicago, United States" &&
+                LocationGeocoding.BiasedQuery("McCormick Place, CHICAGO, United States", fixtureTrip) == "McCormick Place, CHICAGO, United States",
+                "city and country query composition");
+            var pickedText = $"Picked {Guid.NewGuid():N}";
+            var pickedResponse = await client.PostAsJsonAsync($"{root}/itinerary-items", new
+            {
+                title = "Picked location", date = "2027-02-11", location = pickedText,
+                latitude = 41.8512, longitude = -87.6167
+            });
+            var picked = await pickedResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(pickedResponse.StatusCode == HttpStatusCode.Created &&
+                picked.GetProperty("latitude").GetDouble() == 41.8512 &&
+                picked.GetProperty("longitude").GetDouble() == -87.6167 &&
+                picked.GetProperty("geocodeStatus").GetString() == "resolved", "picked itinerary coordinates");
+            Check(!await db.GeocodeCache.AsNoTracking().AnyAsync(x => x.Query == (pickedText + ", chicago").ToLowerInvariant()),
+                "picked itinerary skips geocoding");
+            var pickedId = picked.GetProperty("id").GetGuid();
+            var unchanged = await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { title = "Still picked" });
+            var unchangedItem = await unchanged.Content.ReadFromJsonAsync<JsonElement>();
+            Check(unchanged.StatusCode == HttpStatusCode.OK &&
+                unchangedItem.GetProperty("latitude").GetDouble() == 41.8512 &&
+                unchangedItem.GetProperty("longitude").GetDouble() == -87.6167, "unchanged itinerary location preserves coordinates");
+            var repicked = await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = 40.1, longitude = -80.2 });
+            var repickedItem = await repicked.Content.ReadFromJsonAsync<JsonElement>();
+            Check(repicked.StatusCode == HttpStatusCode.OK && repickedItem.GetProperty("latitude").GetDouble() == 40.1 &&
+                repickedItem.GetProperty("longitude").GetDouble() == -80.2, "repicked itinerary coordinates");
+            Check((await client.PostAsJsonAsync($"{root}/itinerary-items", new
+                { title = "One coordinate", date = "2027-02-11", location = "Chicago", latitude = 41.0 })).StatusCode == HttpStatusCode.BadRequest,
+                "itinerary incomplete coordinates");
+            Check((await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = 91, longitude = 0 })).StatusCode == HttpStatusCode.BadRequest &&
+                (await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = 0, longitude = 181 })).StatusCode == HttpStatusCode.BadRequest &&
+                (await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = (double?)null, longitude = 0 })).StatusCode == HttpStatusCode.BadRequest,
+                "itinerary invalid coordinates");
+            var textResponse = await client.PostAsJsonAsync($"{root}/itinerary-items", new
+            {
+                title = "Free-text location", date = "2027-02-11", location = "McCormick Place"
+            });
+            var textItem = await textResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(textResponse.StatusCode == HttpStatusCode.Created &&
+                textItem.GetProperty("geocodeStatus").GetString() == "resolved" &&
+                Math.Abs(textItem.GetProperty("latitude").GetDouble() - 41.88) < 0.2 &&
+                Math.Abs(textItem.GetProperty("longitude").GetDouble() - (-87.63)) < 0.2,
+                "free-text itinerary location biased to Chicago");
+            var pickedLodgingResponse = await client.PostAsJsonAsync($"{root}/lodging", new
+            {
+                name = "Picked lodging", address = "Chicago", checkIn = "2027-02-10", checkOut = "2027-02-13",
+                latitude = 41.7, longitude = -87.7
+            });
+            var pickedLodging = await pickedLodgingResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(pickedLodgingResponse.StatusCode == HttpStatusCode.Created &&
+                pickedLodging.GetProperty("latitude").GetDouble() == 41.7 &&
+                pickedLodging.GetProperty("longitude").GetDouble() == -87.7 &&
+                pickedLodging.GetProperty("geocodeStatus").GetString() == "resolved", "picked lodging coordinates");
+            var pickedLodgingId = pickedLodging.GetProperty("id").GetGuid();
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{pickedLodgingId}", new { longitude = -87.7 })).StatusCode == HttpStatusCode.BadRequest,
+                "lodging incomplete coordinates");
+            var repickedLodging = await client.PatchAsJsonAsync($"{root}/lodging/{pickedLodgingId}", new { latitude = -90, longitude = 180 });
+            var repickedLodgingBody = await repickedLodging.Content.ReadFromJsonAsync<JsonElement>();
+            Check(repickedLodging.StatusCode == HttpStatusCode.OK &&
+                repickedLodgingBody.GetProperty("latitude").GetDouble() == -90 &&
+                repickedLodgingBody.GetProperty("longitude").GetDouble() == 180, "lodging coordinate boundaries and patch");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{pickedLodgingId}", new { latitude = -90.1, longitude = 0 })).StatusCode == HttpStatusCode.BadRequest,
+                "lodging invalid coordinates");
+            var clearPicked = await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { location = (string?)null });
+            var clearPickedItem = await clearPicked.Content.ReadFromJsonAsync<JsonElement>();
+            Check(clearPicked.StatusCode == HttpStatusCode.OK &&
+                clearPickedItem.GetProperty("latitude").ValueKind == JsonValueKind.Null &&
+                clearPickedItem.GetProperty("longitude").ValueKind == JsonValueKind.Null &&
+                clearPickedItem.GetProperty("geocodeStatus").ValueKind == JsonValueKind.Null, "clear picked itinerary location");
+
             var lodgingResponse = await client.PostAsJsonAsync($"{root}/lodging", new
             {
                 name = "Michigan Avenue Hotel", address = "875 N Michigan Ave, Chicago, IL 60611",
@@ -955,5 +1198,23 @@ public sealed class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> option
         var userId = Request.Headers["X-Test-User"].FirstOrDefault() ?? "integration-test";
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId)], Scheme.Name);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
+    }
+}
+
+public sealed class MissingRaceLookupInterceptor : DbCommandInterceptor
+{
+    public bool Applied { get; private set; }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        if (command.CommandText.Contains("FROM [RaceEvents] AS [r]", StringComparison.Ordinal) &&
+            command.CommandText.Contains("[r].[Discipline]", StringComparison.Ordinal))
+        {
+            command.CommandText += " AND 1 = 0";
+            Applied = true;
+        }
+        return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
     }
 }
