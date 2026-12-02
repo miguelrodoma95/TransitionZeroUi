@@ -8,6 +8,7 @@ import type { CrewMember, Lodging, LodgingInput, TravelInput, TravelSegment } fr
 import type { AthleteProfile } from "../../types";
 import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { useTripStyles } from "./Trip.styles";
+import { LocationPicker, pickedCoordinates } from "./LocationPicker";
 
 type Collections = { travel: TravelSegment[]; lodging: Lodging[]; crew: CrewMember[] };
 type Collection = keyof Collections;
@@ -81,7 +82,7 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
       input = {
         name: String(form.get("name") ?? ""), address: optional(form.get("address")),
         checkIn: String(form.get("checkIn") ?? ""), checkOut: String(form.get("checkOut") ?? ""),
-        freeCancellationUntil: optional(form.get("freeCancellationUntil")), confirmationCode: optional(form.get("confirmationCode")),
+        freeCancellationUntil: optional(form.get("freeCancellationUntil")), confirmationCode: optional(form.get("confirmationCode")), ...pickedCoordinates(form),
       };
     } else input = { name: String(form.get("name") ?? "") };
     setBusy(true); setError(""); setNotice("");
@@ -160,7 +161,7 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
         {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{item.freeCancellationUntil && <p>Free cancellation until {formatDate(item.freeCancellationUntil)}</p>}{item.geocodeStatus === "unresolved" && <p className={styles.note}>Address not found — no map pin.</p>}{controls("lodging", item.id)}
       </div>)}</div>
       {editing?.collection === "lodging" && <form key={editing.id ?? "new-lodging"} className={`${styles.fields} ${styles.editForm}`} onSubmit={(event) => { void save(event); }}>
-        {field("Name", "name", lodgingItem?.name, "text", true)}{field("Address (optional)", "address", lodgingItem?.address)}
+        {field("Name", "name", lodgingItem?.name, "text", true)}<LocationPicker tripId={tripId} id="travel-address" name="address" label="Address (optional)" initialValue={lodgingItem?.address} useAddress />
         <div className={styles.dateFields}>{field("Check-in", "checkIn", lodgingItem?.checkIn, "date", true)}{field("Check-out", "checkOut", lodgingItem?.checkOut, "date", true)}</div>
         {field("Free cancellation until (optional)", "freeCancellationUntil", lodgingItem?.freeCancellationUntil, "date")}{field("Confirmation code (optional)", "confirmationCode", lodgingItem?.confirmationCode)}{formActions}
       </form>}
