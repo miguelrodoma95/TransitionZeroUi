@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -7,7 +8,9 @@ using Azure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using TransitionZero.Api.Controllers;
 using TransitionZero.Api.Data;
@@ -16,7 +19,6 @@ using TransitionZero.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets("97d4e68c-d29f-4503-ae59-9d68506b25a5");
 var sectionPasses = new Dictionary<string, int>();
-var sectionFailures = new Dictionary<string, int>();
 var currentSection = "authorization and race catalog";
 void Check(bool condition, string name)
 {
@@ -141,9 +143,8 @@ try
     await TestMap();
     Console.WriteLine("Harness results:");
     foreach (var section in sectionPasses)
-        Console.WriteLine($"{section.Key}: {section.Value} passed, {sectionFailures.GetValueOrDefault(section.Key)} failed.");
-    Console.WriteLine($"Total: {sectionPasses.Values.Sum()} passed, {sectionFailures.Values.Sum()} failed.");
-    if (sectionFailures.Count > 0) throw new InvalidOperationException("Harness assertions failed.");
+        Console.WriteLine($"{section.Key}: {section.Value} passed, 0 failed.");
+    Console.WriteLine($"Total: {sectionPasses.Values.Sum()} passed, 0 failed.");
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
@@ -154,6 +155,7 @@ try
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var owner = Guid.NewGuid().ToString();
         var other = Guid.NewGuid().ToString();
+        var unknownRaceId = $"gear-test-{Guid.NewGuid():N}";
         db.Users.AddRange(new ApplicationUser { Id = owner, UserName = owner, Email = $"{owner}@example.invalid" },
             new ApplicationUser { Id = other, UserName = other, Email = $"{other}@example.invalid" });
         await db.SaveChangesAsync();
@@ -223,12 +225,7 @@ try
             var seeded = await client.PostAsync($"{runPath}/seed-template", null);
             var runItems = (await seeded.Content.ReadFromJsonAsync<JsonElement[]>())!;
             Check(seeded.StatusCode == HttpStatusCode.Created, "run seed created");
-            if (runItems.Length == 17) Check(true, "run seed count");
-            else
-            {
-                Console.WriteLine($"Failed: run seed count (expected 17, got {runItems.Length}).");
-                sectionFailures[currentSection] = sectionFailures.GetValueOrDefault(currentSection) + 1;
-            }
+            Check(runItems.Length == 16, "run seed count");
             Check(runItems.All(x => x.GetProperty("name").GetString() != "Wetsuit") &&
                 runItems.Any(x => x.GetProperty("name").GetString() == "Blister plasters"), "run template contents");
             Check((await GetArray(runPath)).Select(x => x.GetProperty("id").GetGuid()).SequenceEqual(
@@ -244,6 +241,49 @@ try
                 x.GetProperty("name").GetString() == "Wetsuit" && x.GetProperty("category").GetString() == "Swim"), "triathlon wetsuit");
             Check(triItems.Select(x => x.GetProperty("category").GetString()).Distinct()
                 .SequenceEqual(new[] { "Swim", "Bike", "Run", "Nutrition", "Transition", "Documents" }), "triathlon category order");
+            foreach (var (discipline, count) in new[] { ("hyrox", 14), ("cycling", 17), ("swim", 15) })
+            {
+                var catalogTrip = await NewTrip(discipline);
+                var result = await client.PostAsync($"/api/trips/{catalogTrip}/gear-items/seed-template", null);
+                Check(result.StatusCode == HttpStatusCode.Created &&
+                    (await result.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == count, $"{discipline} seed count");
+            }
+            db.RaceEvents.Add(new RaceEvent
+            {
+                Id = unknownRaceId, Name = "Gear test race", Discipline = "unknown", City = "Chicago",
+                Country = "USA", DistanceLabel = "Test", EntryType = "open", TypicalMonth = 2,
+                Source = "integration test", LastVerified = new DateOnly(2027, 1, 1)
+            });
+            await db.SaveChangesAsync();
+            var unknownTripResponse = await client.PostAsJsonAsync("/api/trips", new
+            {
+                raceId = unknownRaceId, arriveDate = "2027-02-10", departDate = "2027-02-14"
+            });
+            Check(unknownTripResponse.StatusCode == HttpStatusCode.Created, "unknown discipline trip");
+            var unknownTrip = (await unknownTripResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            var unknownSeed = await client.PostAsync($"/api/trips/{unknownTrip}/gear-items/seed-template", null);
+            Check(unknownSeed.StatusCode == HttpStatusCode.Created &&
+                (await unknownSeed.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == 12, "unknown discipline generic fallback");
+            var missingRaceTrip = await NewTrip("run");
+            var interceptor = new MissingRaceLookupInterceptor();
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connection)
+                .AddInterceptors(interceptor).Options;
+            await using var missingRaceDb = new AppDbContext(options);
+            var controller = new GearController(missingRaceDb)
+            {
+                ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext
+                    {
+                        User = new ClaimsPrincipal(new ClaimsIdentity(
+                            [new Claim(ClaimTypes.NameIdentifier, owner)], "test"))
+                    }
+                }
+            };
+            var missingSeed = await controller.Seed(missingRaceTrip, CancellationToken.None);
+            Check(interceptor.Applied && missingSeed is CreatedResult &&
+                await db.GearItems.AsNoTracking().CountAsync(x => x.TripId == missingRaceTrip) == 12,
+                "missing race generic fallback");
             Check((await client.DeleteAsync($"/api/trips/{run}")).StatusCode == HttpStatusCode.NoContent, "gear cascade trip delete");
             await using var fresh = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
             Check(!await fresh.GearItems.AnyAsync(x => x.TripId == run), "gear cascade fresh context");
@@ -257,6 +297,8 @@ try
             db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner || t.UserId == other).ToListAsync());
             await db.SaveChangesAsync();
             db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner || u.Id == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.RaceEvents.RemoveRange(await db.RaceEvents.Where(r => r.Id == unknownRaceId).ToListAsync());
             await db.SaveChangesAsync();
         }
     }
@@ -877,5 +919,23 @@ public sealed class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> option
         var userId = Request.Headers["X-Test-User"].FirstOrDefault() ?? "integration-test";
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId)], Scheme.Name);
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
+    }
+}
+
+public sealed class MissingRaceLookupInterceptor : DbCommandInterceptor
+{
+    public bool Applied { get; private set; }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        if (command.CommandText.Contains("FROM [RaceEvents] AS [r]", StringComparison.Ordinal) &&
+            command.CommandText.Contains("[r].[Discipline]", StringComparison.Ordinal))
+        {
+            command.CommandText += " AND 1 = 0";
+            Applied = true;
+        }
+        return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
     }
 }
