@@ -43,8 +43,8 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
   if (!data.nextTrip) return <DashboardEmptyState profile={profile} onPlanRace={onPlanRace}>{tracker}</DashboardEmptyState>;
 
   const trip = data.nextTrip;
-  const days = daysUntil(trip.raceStartDate ?? trip.arriveDate, localToday());
-  const countdown = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 0
+  const days = trip.raceStartDate ? daysUntil(trip.raceStartDate, localToday()) : null;
+  const countdown = days === null ? null : days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 0
     ? `${-days} ${days === -1 ? "day" : "days"} ago` : `in ${days} days`;
   const greetingName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
 
@@ -57,7 +57,7 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
       <h2 id="next-race-heading">{trip.raceName}</h2>
       <p>{location(trip)}</p>
       <p>{dateLine(trip)}</p>
-      <div className={styles.heroChips}><StatusChip trip={trip} /><span className={styles.countdown}>{countdown}</span></div>
+      <div className={styles.heroChips}><StatusChip trip={trip} />{countdown !== null && <span className={styles.countdown}>{countdown}</span>}</div>
       <Link className={styles.heroLink} to={tripLink(trip.id)}>Open trip <ArrowRight size={16} aria-hidden="true" /></Link>
     </section>
     {data.upcomingTrips.length > 0 && <section className={styles.section}>
