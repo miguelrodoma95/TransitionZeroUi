@@ -185,6 +185,91 @@ try
         var root = $"/api/trips/{trip}";
         try
         {
+            client.DefaultRequestHeaders.Remove("X-Test-Auth");
+            Check((await client.GetAsync($"/api/maps/search?q=Chicago&tripId={trip}")).StatusCode == HttpStatusCode.Unauthorized,
+                "place search authorization");
+            client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+            Check((await client.GetAsync($"/api/maps/search?q=Chicago&tripId={otherTrip}")).StatusCode == HttpStatusCode.NotFound,
+                "place search ownership");
+            var shortSearch = await client.GetAsync($"/api/maps/search?q=%20ab%20&tripId={trip}");
+            Check(shortSearch.StatusCode == HttpStatusCode.OK &&
+                (await shortSearch.Content.ReadFromJsonAsync<JsonElement[]>())!.Length == 0, "short place search");
+            var places = await GetArray($"/api/maps/search?q=McCormick%20Place&tripId={trip}");
+            Check(places.Length > 0 && places[0].GetProperty("address").GetString()!.Contains("Chicago", StringComparison.OrdinalIgnoreCase),
+                "Chicago place search first result");
+
+            var fixtureTrip = await db.Trips.AsNoTracking().SingleAsync(x => x.Id == trip);
+            fixtureTrip.Country = "United States";
+            Check(LocationGeocoding.BiasedQuery("McCormick Place", fixtureTrip) == "McCormick Place, Chicago, United States" &&
+                LocationGeocoding.BiasedQuery("McCormick Place, CHICAGO, United States", fixtureTrip) == "McCormick Place, CHICAGO, United States",
+                "city and country query composition");
+            var pickedText = $"Picked {Guid.NewGuid():N}";
+            var pickedResponse = await client.PostAsJsonAsync($"{root}/itinerary-items", new
+            {
+                title = "Picked location", date = "2027-02-11", location = pickedText,
+                latitude = 41.8512, longitude = -87.6167
+            });
+            var picked = await pickedResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(pickedResponse.StatusCode == HttpStatusCode.Created &&
+                picked.GetProperty("latitude").GetDouble() == 41.8512 &&
+                picked.GetProperty("longitude").GetDouble() == -87.6167 &&
+                picked.GetProperty("geocodeStatus").GetString() == "resolved", "picked itinerary coordinates");
+            Check(!await db.GeocodeCache.AsNoTracking().AnyAsync(x => x.Query == (pickedText + ", chicago").ToLowerInvariant()),
+                "picked itinerary skips geocoding");
+            var pickedId = picked.GetProperty("id").GetGuid();
+            var unchanged = await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { title = "Still picked" });
+            var unchangedItem = await unchanged.Content.ReadFromJsonAsync<JsonElement>();
+            Check(unchanged.StatusCode == HttpStatusCode.OK &&
+                unchangedItem.GetProperty("latitude").GetDouble() == 41.8512 &&
+                unchangedItem.GetProperty("longitude").GetDouble() == -87.6167, "unchanged itinerary location preserves coordinates");
+            var repicked = await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = 40.1, longitude = -80.2 });
+            var repickedItem = await repicked.Content.ReadFromJsonAsync<JsonElement>();
+            Check(repicked.StatusCode == HttpStatusCode.OK && repickedItem.GetProperty("latitude").GetDouble() == 40.1 &&
+                repickedItem.GetProperty("longitude").GetDouble() == -80.2, "repicked itinerary coordinates");
+            Check((await client.PostAsJsonAsync($"{root}/itinerary-items", new
+                { title = "One coordinate", date = "2027-02-11", location = "Chicago", latitude = 41.0 })).StatusCode == HttpStatusCode.BadRequest,
+                "itinerary incomplete coordinates");
+            Check((await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = 91, longitude = 0 })).StatusCode == HttpStatusCode.BadRequest &&
+                (await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = 0, longitude = 181 })).StatusCode == HttpStatusCode.BadRequest &&
+                (await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { latitude = (double?)null, longitude = 0 })).StatusCode == HttpStatusCode.BadRequest,
+                "itinerary invalid coordinates");
+            var textResponse = await client.PostAsJsonAsync($"{root}/itinerary-items", new
+            {
+                title = "Free-text location", date = "2027-02-11", location = "McCormick Place"
+            });
+            var textItem = await textResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(textResponse.StatusCode == HttpStatusCode.Created &&
+                textItem.GetProperty("geocodeStatus").GetString() == "resolved" &&
+                Math.Abs(textItem.GetProperty("latitude").GetDouble() - 41.88) < 0.2 &&
+                Math.Abs(textItem.GetProperty("longitude").GetDouble() - (-87.63)) < 0.2,
+                "free-text itinerary location biased to Chicago");
+            var pickedLodgingResponse = await client.PostAsJsonAsync($"{root}/lodging", new
+            {
+                name = "Picked lodging", address = "Chicago", checkIn = "2027-02-10", checkOut = "2027-02-13",
+                latitude = 41.7, longitude = -87.7
+            });
+            var pickedLodging = await pickedLodgingResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(pickedLodgingResponse.StatusCode == HttpStatusCode.Created &&
+                pickedLodging.GetProperty("latitude").GetDouble() == 41.7 &&
+                pickedLodging.GetProperty("longitude").GetDouble() == -87.7 &&
+                pickedLodging.GetProperty("geocodeStatus").GetString() == "resolved", "picked lodging coordinates");
+            var pickedLodgingId = pickedLodging.GetProperty("id").GetGuid();
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{pickedLodgingId}", new { longitude = -87.7 })).StatusCode == HttpStatusCode.BadRequest,
+                "lodging incomplete coordinates");
+            var repickedLodging = await client.PatchAsJsonAsync($"{root}/lodging/{pickedLodgingId}", new { latitude = -90, longitude = 180 });
+            var repickedLodgingBody = await repickedLodging.Content.ReadFromJsonAsync<JsonElement>();
+            Check(repickedLodging.StatusCode == HttpStatusCode.OK &&
+                repickedLodgingBody.GetProperty("latitude").GetDouble() == -90 &&
+                repickedLodgingBody.GetProperty("longitude").GetDouble() == 180, "lodging coordinate boundaries and patch");
+            Check((await client.PatchAsJsonAsync($"{root}/lodging/{pickedLodgingId}", new { latitude = -90.1, longitude = 0 })).StatusCode == HttpStatusCode.BadRequest,
+                "lodging invalid coordinates");
+            var clearPicked = await client.PatchAsJsonAsync($"{root}/itinerary-items/{pickedId}", new { location = (string?)null });
+            var clearPickedItem = await clearPicked.Content.ReadFromJsonAsync<JsonElement>();
+            Check(clearPicked.StatusCode == HttpStatusCode.OK &&
+                clearPickedItem.GetProperty("latitude").ValueKind == JsonValueKind.Null &&
+                clearPickedItem.GetProperty("longitude").ValueKind == JsonValueKind.Null &&
+                clearPickedItem.GetProperty("geocodeStatus").ValueKind == JsonValueKind.Null, "clear picked itinerary location");
+
             var lodgingResponse = await client.PostAsJsonAsync($"{root}/lodging", new
             {
                 name = "Michigan Avenue Hotel", address = "875 N Michigan Ave, Chicago, IL 60611",

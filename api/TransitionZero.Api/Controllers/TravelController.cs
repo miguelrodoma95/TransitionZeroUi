@@ -17,6 +17,10 @@ public sealed class TravelController(AppDbContext db, IMapGeocodingService geoco
     private Task<bool> Owns(Guid tripId, CancellationToken ct) =>
         db.Trips.AnyAsync(t => t.Id == tripId && t.UserId == User.FindFirstValue(ClaimTypes.NameIdentifier), ct);
 
+    private Task<Trip?> OwnedTrip(Guid tripId, CancellationToken ct) =>
+        db.Trips.AsNoTracking().SingleOrDefaultAsync(
+            t => t.Id == tripId && t.UserId == User.FindFirstValue(ClaimTypes.NameIdentifier), ct);
+
     private BadRequestObjectResult Invalid() =>
         BadRequest(new ProblemDetails { Title = "Invalid travel details.", Status = 400 });
 
@@ -74,10 +78,11 @@ public sealed class TravelController(AppDbContext db, IMapGeocodingService geoco
     [HttpPost("lodging")]
     public async Task<IActionResult> CreateLodging(Guid tripId, [FromBody] JsonElement input, CancellationToken ct)
     {
-        if (!await Owns(tripId, ct)) return NotFound();
+        var trip = await OwnedTrip(tripId, ct);
+        if (trip is null) return NotFound();
         var item = new Lodging { Id = Guid.NewGuid(), TripId = tripId };
-        if (!ApplyLodging(item, input)) return Invalid();
-        await UpdateLodgingGeocode(item, null, true, ct);
+        if (!LocationGeocoding.TryReadCoordinates(input, out var coordinates) || !ApplyLodging(item, input)) return Invalid();
+        await UpdateLodgingGeocode(item, trip, null, true, coordinates, ct);
         db.Lodgings.Add(item);
         await db.SaveChangesAsync(ct);
         return Created($"/api/trips/{tripId}/lodging/{item.Id}", LodgingDto(item));
@@ -86,12 +91,13 @@ public sealed class TravelController(AppDbContext db, IMapGeocodingService geoco
     [HttpPatch("lodging/{id:guid}")]
     public async Task<IActionResult> UpdateLodging(Guid tripId, Guid id, [FromBody] JsonElement input, CancellationToken ct)
     {
-        if (!await Owns(tripId, ct)) return NotFound();
+        var trip = await OwnedTrip(tripId, ct);
+        if (trip is null) return NotFound();
         var item = await db.Lodgings.SingleOrDefaultAsync(x => x.TripId == tripId && x.Id == id, ct);
         if (item is null) return NotFound();
         var previousAddress = item.Address;
-        if (!ApplyLodging(item, input)) return Invalid();
-        await UpdateLodgingGeocode(item, previousAddress, false, ct);
+        if (!LocationGeocoding.TryReadCoordinates(input, out var coordinates) || !ApplyLodging(item, input)) return Invalid();
+        await UpdateLodgingGeocode(item, trip, previousAddress, false, coordinates, ct);
         await db.SaveChangesAsync(ct);
         return Ok(LodgingDto(item));
     }
@@ -185,7 +191,7 @@ public sealed class TravelController(AppDbContext db, IMapGeocodingService geoco
     private static bool ApplyLodging(Lodging item, JsonElement input)
     {
         if (input.ValueKind != JsonValueKind.Object || !input.EnumerateObject().Any(p =>
-            p.Name is "name" or "address" or "checkIn" or "checkOut" or "freeCancellationUntil" or "confirmationCode")) return false;
+            p.Name is "name" or "address" or "checkIn" or "checkOut" or "freeCancellationUntil" or "confirmationCode" or "latitude" or "longitude")) return false;
         string? name = item.Name, address = item.Address, confirmation = item.ConfirmationCode;
         string? checkIn = item.CheckIn == default ? null : item.CheckIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         string? checkOut = item.CheckOut == default ? null : item.CheckOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -208,22 +214,12 @@ public sealed class TravelController(AppDbContext db, IMapGeocodingService geoco
         return true;
     }
 
-    private async Task UpdateLodgingGeocode(Lodging item, string? previousAddress, bool isNew, CancellationToken cancellationToken)
+    private async Task UpdateLodgingGeocode(Lodging item, Trip trip, string? previousAddress, bool isNew,
+        (double Latitude, double Longitude)? coordinates, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(item.Address))
-        {
-            item.Latitude = null;
-            item.Longitude = null;
-            item.GeocodeStatus = null;
-            return;
-        }
-        if (!isNew && string.Equals(item.Address, previousAddress, StringComparison.Ordinal) && item.GeocodeStatus is not null)
-            return;
-
-        var result = await geocodingService.GeocodeAsync(item.Address, cancellationToken);
-        item.Latitude = result?.Latitude;
-        item.Longitude = result?.Longitude;
-        item.GeocodeStatus = result?.Resolved == true ? "resolved" : "unresolved";
+        (item.Latitude, item.Longitude, item.GeocodeStatus) = await LocationGeocoding.ResolveAsync(
+            geocodingService, trip, item.Address, previousAddress, isNew,
+            item.Latitude, item.Longitude, item.GeocodeStatus, coordinates, cancellationToken);
     }
 
     private static bool ApplyCrew(CrewMember item, JsonElement input)

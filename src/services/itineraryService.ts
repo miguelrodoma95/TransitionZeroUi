@@ -4,6 +4,7 @@ export type UserTag = "travel" | "lodging" | "packet-pickup" | "gear-check" | "d
 export interface ItineraryInput {
   title: string; date: string; startTime: string | null; endTime: string | null;
   tag: UserTag | null; location: string | null; details: string | null;
+  latitude?: number; longitude?: number;
 }
 export interface TimelineItem extends Omit<ItineraryInput, "tag"> {
   kind: "custom" | "segment" | "lodging-checkin" | "lodging-checkout" | "race";

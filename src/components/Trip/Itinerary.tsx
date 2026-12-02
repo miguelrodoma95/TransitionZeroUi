@@ -11,6 +11,7 @@ import type { Trip } from "../../services/tripsService";
 import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { localToday } from "./tripDates";
 import { useTripStyles } from "./Trip.styles";
+import { LocationPicker, pickedCoordinates } from "./LocationPicker";
 
 const tags: { value: UserTag; label: string }[] = [
   { value: "travel", label: "Travel" }, { value: "lodging", label: "Lodging" },
@@ -110,7 +111,7 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
     const input: ItineraryInput = {
       title: String(form.get("title") ?? ""), date: String(form.get("date") ?? ""),
       startTime: optional(form.get("startTime")), endTime: optional(form.get("endTime")),
-      tag, location: optional(form.get("location")), details: optional(form.get("details")),
+      tag, location: optional(form.get("location")), details: optional(form.get("details")), ...pickedCoordinates(form),
     };
     if (input.endTime && (!input.startTime || input.endTime < input.startTime)) {
       setError("End time requires a start time and must not be earlier than it.");
@@ -155,7 +156,7 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
     {field("Date", "date", edit.item?.date ?? edit.date, "date", true)}
     <div className={styles.dateFields}>{field("Start time (optional)", "startTime", edit.item?.startTime, "time")}{field("End time (optional)", "endTime", edit.item?.endTime, "time")}</div>
     <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><select className={styles.select} id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""}><option value="">No tag</option>{tags.map((tag) => <option key={tag.value} value={tag.value}>{tag.label}</option>)}</select></div>
-    {field("Location (optional)", "location", edit.item?.location)}
+    <LocationPicker tripId={trip.id} id="itinerary-location" name="location" label="Location (optional)" initialValue={edit.item?.location} />
     {edit.item?.geocodeStatus === "unresolved" && <p className={styles.note}>Address not found — no map pin.</p>}
     <div className={styles.field}><label htmlFor="itinerary-details">Details (optional)</label><textarea id="itinerary-details" name="details" defaultValue={edit.item?.details ?? ""} /></div>
     <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => { setEditing(null); setError(""); }}>Cancel</button></div>
