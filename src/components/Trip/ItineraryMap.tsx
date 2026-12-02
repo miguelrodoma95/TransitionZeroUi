@@ -25,6 +25,16 @@ function markerContent(pin: MapPin, selected: boolean) {
   return `<button type="button" title="${escapeHtml(pin.title)}" aria-label="${escapeHtml(pin.title)}" style="width:${size}px;height:${size}px;padding:0;border:2px solid #fff;${shape}${itemRing}${ring}background:${markerColors[pin.kind]};cursor:pointer;"></button>`;
 }
 
+function fitPins(map: atlas.Map, pins: MapPin[]) {
+  if (pins.length === 0) return;
+  if (pins.length === 1) {
+    map.setCamera({ center: [pins[0].longitude, pins[0].latitude], zoom: 13 });
+    return;
+  }
+  const positions = pins.map((pin) => [pin.longitude, pin.latitude] as atlas.data.Position);
+  map.setCamera({ bounds: atlas.data.BoundingBox.fromPositions(positions), padding: 48 });
+}
+
 export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable }: {
   pins: MapPin[];
   selectedPinKey: string | null;
@@ -36,12 +46,14 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
   const mapRef = useRef<atlas.Map | null>(null);
   const markersRef = useRef<Map<string, atlas.HtmlMarker>>(new Map());
   const selectedKeyRef = useRef(selectedPinKey);
+  const pinsRef = useRef(pins);
   const onSelectRef = useRef(onSelectPin);
   const onUnavailableRef = useRef(onUnavailable);
   const [mapReady, setMapReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
   selectedKeyRef.current = selectedPinKey;
+  pinsRef.current = pins;
   onSelectRef.current = onSelectPin;
   onUnavailableRef.current = onUnavailable;
 
@@ -63,7 +75,13 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
         style: "road",
       });
       mapRef.current = map;
-      map.events.add("ready", () => { if (!disposed) setMapReady(true); });
+      const readyMap = map;
+      map.events.add("ready", () => {
+        if (!disposed) {
+          if (!selectedKeyRef.current) fitPins(readyMap, pinsRef.current);
+          setMapReady(true);
+        }
+      });
       map.events.add("error", () => { if (!disposed) setFailed(true); });
     }).catch(() => { if (!disposed) setFailed(true); });
 
@@ -111,12 +129,7 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
 
   useEffect(() => {
     if (!mapReady || selectedPinKey || pins.length === 0) return;
-    if (pins.length === 1) {
-      mapRef.current?.setCamera({ center: [pins[0].longitude, pins[0].latitude], zoom: 13 });
-      return;
-    }
-    const positions = pins.map((pin) => [pin.longitude, pin.latitude] as atlas.data.Position);
-    mapRef.current?.setCamera({ bounds: atlas.data.BoundingBox.fromPositions(positions), padding: 48 });
+    if (mapRef.current) fitPins(mapRef.current, pins);
   }, [pins, mapReady, selectedPinKey]);
 
   if (failed) return null;

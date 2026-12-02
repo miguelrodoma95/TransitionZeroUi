@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TransitionZero.Api.Data;
@@ -9,10 +11,11 @@ using TransitionZero.Api.Data;
 namespace TransitionZero.Api.Services;
 
 public sealed record GeocodeResult(bool Resolved, double? Latitude, double? Longitude, string? FormattedAddress);
+public sealed record GeocodeContext(string City, string CityQuery, string SourceText);
 
 public interface IMapGeocodingService
 {
-    Task<GeocodeResult?> GeocodeAsync(string query, CancellationToken cancellationToken);
+    Task<GeocodeResult?> GeocodeAsync(string query, CancellationToken cancellationToken, GeocodeContext? context = null);
 }
 
 public sealed class MapGeocodingService(
@@ -23,7 +26,7 @@ public sealed class MapGeocodingService(
 {
     private const int MaxIndexedQueryLength = 450;
 
-    public async Task<GeocodeResult?> GeocodeAsync(string query, CancellationToken cancellationToken)
+    public async Task<GeocodeResult?> GeocodeAsync(string query, CancellationToken cancellationToken, GeocodeContext? context = null)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var normalizedQuery = Normalize(query);
@@ -36,7 +39,7 @@ public sealed class MapGeocodingService(
 
         var cached = await db.GeocodeCache.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Query == normalizedQuery, cancellationToken);
-        if (cached is not null) return ToResult(cached);
+        if (cached is not null && !NeedsCityRetry(ToResult(cached), context?.City)) return ToResult(cached);
 
         if (tokenService.ClientId is not { } clientId)
         {
@@ -48,23 +51,29 @@ public sealed class MapGeocodingService(
         try
         {
             var token = await tokenService.GetTokenAsync(cancellationToken);
-            var uri = $"https://atlas.microsoft.com/search/address/json?api-version=1.0&limit=1&query={Uri.EscapeDataString(query)}";
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
-            request.Headers.Add("x-ms-client-id", clientId);
-            using var response = await httpClient.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            var search = await response.Content.ReadFromJsonAsync<SearchResponse>(cancellationToken: cancellationToken);
-            var first = search?.Results?.FirstOrDefault();
-            result = first?.Position is { } position
-                ? new GeocodeResult(true, position.Latitude, position.Longitude, first.Address?.FormattedAddress)
-                : new GeocodeResult(false, null, null, null);
+            result = cached is null
+                ? await SearchAsync("address", query, token.AccessToken, clientId, null, null, cancellationToken)
+                : ToResult(cached);
+            if (NeedsCityRetry(result, context?.City))
+            {
+                var city = await GeocodeAsync(context!.CityQuery, cancellationToken);
+                result = await SearchAsync("fuzzy", query, token.AccessToken, clientId, city, context.SourceText, cancellationToken);
+            }
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Azure Maps geocoding failed.");
             return null;
+        }
+
+        if (cached is not null)
+        {
+            await db.GeocodeCache.Where(item => item.Id == cached.Id).ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.Latitude, result.Latitude)
+                .SetProperty(item => item.Longitude, result.Longitude)
+                .SetProperty(item => item.FormattedAddress, result.FormattedAddress)
+                .SetProperty(item => item.Status, result.Resolved ? "resolved" : "unresolved"), cancellationToken);
+            return result;
         }
 
         var entry = new GeocodeCache
@@ -93,6 +102,43 @@ public sealed class MapGeocodingService(
         }
     }
 
+    private async Task<GeocodeResult> SearchAsync(string kind, string query, string token, string clientId,
+        GeocodeResult? city, string? sourceText, CancellationToken cancellationToken)
+    {
+        var uri = $"https://atlas.microsoft.com/search/{kind}/json?api-version=1.0&limit=1&query={Uri.EscapeDataString(query)}";
+        if (city is { Resolved: true, Latitude: { } latitude, Longitude: { } longitude })
+            uri += $"&lat={latitude.ToString(CultureInfo.InvariantCulture)}&lon={longitude.ToString(CultureInfo.InvariantCulture)}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("x-ms-client-id", clientId);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var search = await response.Content.ReadFromJsonAsync<SearchResponse>(cancellationToken: cancellationToken);
+        var first = search?.Results?.FirstOrDefault();
+        return first?.Position is { } position && (sourceText is null || MatchesSource(sourceText, first))
+            ? new GeocodeResult(true, position.Latitude, position.Longitude, first.Address?.FormattedAddress)
+            : new GeocodeResult(false, null, null, null);
+    }
+
+    private static bool NeedsCityRetry(GeocodeResult result, string? city)
+    {
+        if (!result.Resolved || string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(result.FormattedAddress))
+            return false;
+        var parts = result.FormattedAddress.Split(',');
+        return !parts.Any(part => part.Trim().Equals(city.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+            !parts.Skip(1).Any(part => part.Trim().StartsWith(city.Trim() + " ", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool MatchesSource(string sourceText, SearchResult result)
+    {
+        static string[] Words(string value) => Regex.Matches(value, @"[\p{L}\p{Nd}]+")
+            .Select(match => match.Value.ToLowerInvariant()).ToArray();
+        var significant = Words(sourceText.Split(',')[0])
+            .Where(word => word.Length >= 3 || word.All(char.IsDigit));
+        var found = Words($"{result.Poi?.Name} {result.Address?.FormattedAddress}");
+        return significant.Any(word => found.Contains(word, StringComparer.Ordinal));
+    }
+
     private static string Normalize(string query) =>
         string.Join(' ', query.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
@@ -105,7 +151,9 @@ public sealed class MapGeocodingService(
     private sealed record SearchResponse([property: JsonPropertyName("results")] SearchResult[]? Results);
     private sealed record SearchResult(
         [property: JsonPropertyName("position")] SearchPosition? Position,
-        [property: JsonPropertyName("address")] SearchAddress? Address);
+        [property: JsonPropertyName("address")] SearchAddress? Address,
+        [property: JsonPropertyName("poi")] SearchPoi? Poi);
+    private sealed record SearchPoi([property: JsonPropertyName("name")] string? Name);
     private sealed record SearchPosition(
         [property: JsonPropertyName("lat")] double Latitude,
         [property: JsonPropertyName("lon")] double Longitude);
