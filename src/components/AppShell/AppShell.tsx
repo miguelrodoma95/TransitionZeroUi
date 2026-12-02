@@ -1,5 +1,5 @@
 import { mergeClasses } from "@fluentui/react-components";
-import { Compass, Flag, LogOut, MapPin } from "lucide-react";
+import { Bookmark, Compass, Flag, LogOut, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { AthleteProfile } from "../../types";
@@ -10,6 +10,7 @@ const destinations = [
   { label: "Overview", to: "/", icon: Compass, section: "overview" },
   { label: "My Trips", to: "/trips", icon: MapPin, section: "trips" },
   { label: "Races", to: "/races", icon: Flag, section: "races" },
+  { label: "Race Tracker", to: "/tracker", icon: Bookmark, section: "tracker" },
 ] as const;
 
 export function AppShell({ profile, onSignOut, children }: {
@@ -20,7 +21,8 @@ export function AppShell({ profile, onSignOut, children }: {
   const styles = useAppShellStyles();
   const { pathname } = useLocation();
   const active = pathname === "/trips" || pathname.startsWith("/trips/") ? "trips"
-    : pathname === "/races" || pathname.startsWith("/races/") ? "races" : "overview";
+    : pathname === "/races" || pathname.startsWith("/races/") ? "races"
+    : pathname === "/tracker" || pathname.startsWith("/tracker/") ? "tracker" : "overview";
   const displayName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
 
   const navigation = (mobile: boolean) => <nav className={mobile ? styles.mobileNav : styles.desktopNav} aria-label="Main navigation">

@@ -30,6 +30,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         });
         builder.Entity<TrackerEntry>(entity =>
         {
+            entity.Property(item => item.CreationOrder).UseIdentityColumn();
+            entity.HasIndex(item => new { item.UserId, item.RaceId }).IsUnique();
             entity.HasOne(item => item.User).WithMany().HasForeignKey(item => item.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(item => item.Race).WithMany().HasForeignKey(item => item.RaceId)

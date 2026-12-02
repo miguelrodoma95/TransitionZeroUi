@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Search, X } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
 import { getRaces } from "../../services/raceCatalog";
-import type { RaceDiscipline, RaceEntryType, RaceEvent } from "../../services/raceCatalog";
-import { formatRaceDate, raceMonths } from "../../services/raceDates";
+import type { RaceDiscipline, RaceEvent } from "../../services/raceCatalog";
 import { useRacePickerStyles } from "./RacePicker.styles";
+import { RaceDateLine } from "./RaceDateLine";
 
 export type RaceIntent = "plan" | "track";
 export interface RacePickerProps {
@@ -17,11 +17,6 @@ const filters: { value: RaceDiscipline | null; label: string }[] = [
   { value: "hyrox", label: "HYROX" }, { value: "run", label: "Run" },
   { value: "swim", label: "Swim" }, { value: "triathlon", label: "Triathlon" },
 ];
-const entryLabels: Record<RaceEntryType, string> = {
-  open: "Entries open", ballot: "Ballot entry",
-  "qualifying-time": "Qualifying time", "qualification-only": "Qualification only",
-};
-
 export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const styles = useRacePickerStyles();
   const [query, setQuery] = useState("");
@@ -36,7 +31,6 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const [selectionError, setSelectionError] = useState(false);
   const [busyRow, setBusyRow] = useState<string | null>(null);
   const busyRef = useRef(false);
-  const [banner, setBanner] = useState<{ message: string } | null>(null);
   const [retry, setRetry] = useState(0);
   const trimmedQuery = query.trim();
   const resultsMode = Boolean(trimmedQuery || discipline);
@@ -94,12 +88,6 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     };
   }, [debouncedQuery, discipline, retry, waitingForDebounce]);
 
-  useEffect(() => {
-    if (!banner) return;
-    const timer = window.setTimeout(() => setBanner(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [banner]);
-
   const selectRace = async (race: RaceEvent, rowKey: string) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -108,7 +96,6 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     const intent = race.entryType === "open" ? "plan" : "track";
     try {
       await onSelect(race.id, intent);
-      if (variant === "dashboard" && intent === "track") setBanner({ message: `${race.name} added to your tracker.` });
     } catch (selectionFailure: unknown) {
       console.error("Could not select race", selectionFailure);
       setSelectionError(true);
@@ -129,12 +116,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
           {race.series !== null && <span className={styles.series}>{race.series}</span>}
           <span className={styles.raceName}>{race.name}</span>
           <span className={styles.meta}>{race.city}, {race.country} · {race.distanceLabel}</span>
-          <span className={styles.dateLine}>
-            {race.nextDate
-              ? <span className={styles.date}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span>
-              : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}
-            <span className={mergeClasses(styles.entry, isOpen ? styles.entryOpen : styles.entrySlate)}>{entryLabels[race.entryType]}</span>
-          </span>
+          <RaceDateLine startDate={race.nextDate} endDate={race.nextEndDate} typicalMonth={race.typicalMonth} entryType={race.entryType} />
         </span>
         <span className={mergeClasses(styles.cta, isOpen ? styles.ctaPrimary : styles.ctaSecondary)}>
           {busy && <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />}
@@ -152,7 +134,6 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
 
   return (
     <div className={mergeClasses(styles.root, variant === "onboarding" && styles.onboarding)}>
-      {banner && <div className={styles.banner} role="status">{banner.message}<button type="button" aria-label="Dismiss notification" onClick={() => setBanner(null)}><X size={17} /></button></div>}
       <header className={styles.header}>
         <p className={styles.eyebrow}>{variant === "dashboard" ? "PLAN A RACE" : "STEP 02 — YOUR FIRST RACE"}</p>
         {variant === "dashboard" ? <h1>Find your <em>race</em>.</h1> : <h2 id="onboarding-title">Add your first <em>race</em>.</h2>}
