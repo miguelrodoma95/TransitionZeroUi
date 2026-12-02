@@ -85,4 +85,10 @@ export const useTripStyles = makeStyles({
   racePill: { backgroundColor: "#132c46", color: "#fff" },
   dayMarker: { color: "#23664e", fontSize: "12px", fontWeight: 700 },
   itineraryTime: { color: "#516478", fontSize: "13px", fontWeight: 700 },
+  gearProgress: { color: "#516478", fontSize: "13px", "& progress": { width: "100%", height: "6px", accentColor: "#23664e" } },
+  gearEmpty: { display: "grid", justifyItems: "start", gap: "12px", "& p": { margin: 0 } },
+  gearGroup: { marginTop: "24px", "& h3": { fontSize: "14px", margin: "0 0 8px" } },
+  gearRow: { borderTop: "1px solid #e6e8e7", padding: "14px 0", display: "grid", gap: "10px", fontSize: "13px" },
+  gearLabel: { display: "flex", alignItems: "center", gap: "10px", fontSize: "14px", "& input": { width: "18px", height: "18px", accentColor: "#23664e" } },
+  gearChecked: { color: "#718194", textDecorationLine: "line-through" },
 });
