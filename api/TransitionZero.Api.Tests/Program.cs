@@ -139,6 +139,8 @@ try
     await TestTrips();
     currentSection = "TestTracker";
     await TestTracker();
+    currentSection = "TestDashboard";
+    await TestDashboard();
     currentSection = "travel and lodging";
     await TestTravelDetails();
     currentSection = "itinerary";
@@ -935,6 +937,127 @@ try
             await db.SaveChangesAsync();
             db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(t => t.UserId == id || t.UserId == otherId).ToListAsync());
             db.Users.RemoveRange(await db.Users.Where(u => u.Id == id || u.Id == otherId).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
+
+    async Task TestDashboard()
+    {
+        client.DefaultRequestHeaders.Remove("X-Test-Auth");
+        try
+        {
+            Check((await client.GetAsync("/api/dashboard")).StatusCode == HttpStatusCode.Unauthorized, "dashboard authorization");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+        }
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Guid.NewGuid().ToString();
+        var other = Guid.NewGuid().ToString();
+        db.Users.AddRange(
+            new ApplicationUser { Id = owner, Email = $"{owner}@example.invalid", UserName = owner },
+            new ApplicationUser { Id = other, Email = $"{other}@example.invalid", UserName = other });
+        await db.SaveChangesAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+        Trip NewTrip(string userId, string name, DateOnly? raceDate, DateOnly arrival, string status = "planning") =>
+            new() { Id = Guid.NewGuid(), UserId = userId, Status = status, Name = name, RaceName = name,
+                City = "Test city", RaceStartDate = raceDate, ArriveDate = arrival, DepartDate = arrival.AddDays(1), CreatedAt = now };
+        Lodging NewLodging(Trip trip, string name, DateOnly date) =>
+            new() { Id = Guid.NewGuid(), TripId = trip.Id, Name = name, CheckIn = trip.ArriveDate,
+                CheckOut = trip.DepartDate, FreeCancellationUntil = date };
+        client.DefaultRequestHeaders.Add("X-Test-User", owner);
+        try
+        {
+            var empty = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
+            Check(empty.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(
+                new[] { "nextTrip", "upcomingTrips", "comingUp", "tracker" }.Order()), "dashboard response shape");
+            Check(empty.GetProperty("nextTrip").ValueKind == JsonValueKind.Null &&
+                empty.GetProperty("upcomingTrips").GetArrayLength() == 0 &&
+                empty.GetProperty("comingUp").GetArrayLength() == 0 &&
+                empty.GetProperty("tracker").ValueKind == JsonValueKind.Null, "empty dashboard");
+
+            var past = NewTrip(owner, "Past", today.AddDays(-1), today.AddDays(-2));
+            db.Trips.Add(past);
+            await db.SaveChangesAsync();
+            var pastOnly = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
+            Check(pastOnly.GetProperty("nextTrip").ValueKind == JsonValueKind.Null &&
+                pastOnly.GetProperty("upcomingTrips").GetArrayLength() == 0, "past trips do not populate dashboard");
+
+            var later = NewTrip(owner, "Later race", today.AddDays(20), today.AddDays(19));
+            later.CreatedAt = now.AddMinutes(-1);
+            var earlier = NewTrip(owner, "Earlier race", today.AddDays(5), today.AddDays(4), "ballot-pending");
+            var monthOnly = NewTrip(owner, "Month only", null, today.AddDays(10));
+            var cancelled = NewTrip(owner, "Inactive", today.AddDays(1), today, "cancelled");
+            var otherTrip = NewTrip(other, "Other user's race", today, today);
+            db.Trips.AddRange(later, earlier, monthOnly, cancelled, otherTrip);
+            db.Lodgings.AddRange(
+                NewLodging(earlier, "Hotel", today.AddDays(2)),
+                NewLodging(earlier, "Expired hotel", today.AddDays(-1)),
+                NewLodging(past, "Past trip hotel", today),
+                NewLodging(cancelled, "Inactive hotel", today),
+                NewLodging(otherTrip, "Other hotel", today));
+            await db.SaveChangesAsync();
+
+            var dashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
+            var nextTrip = dashboard.GetProperty("nextTrip");
+            Check(nextTrip.GetProperty("id").GetGuid() == earlier.Id &&
+                nextTrip.GetProperty("status").GetString() == "ballot-pending", "earlier race wins despite later creation and preserves pending status");
+            var directTrip = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{earlier.Id}");
+            Check(nextTrip.ToString() == directTrip.ToString(), "next trip uses existing trip DTO");
+            var upcoming = dashboard.GetProperty("upcomingTrips").EnumerateArray().ToArray();
+            Check(upcoming.Select(t => t.GetProperty("id").GetGuid()).SequenceEqual(new[] { monthOnly.Id, later.Id }),
+                "remaining upcoming trips ordered by race or arrival and owner scoped");
+            var deadlines = dashboard.GetProperty("comingUp").EnumerateArray().ToArray();
+            Check(deadlines.Length == 3 && deadlines.Select(d => d.GetProperty("date").GetString()).SequenceEqual(
+                new[] { today.AddDays(2).ToString("yyyy-MM-dd"), today.AddDays(5).ToString("yyyy-MM-dd"), today.AddDays(20).ToString("yyyy-MM-dd") }),
+                "deadlines sorted and filtered");
+            Check(deadlines[0].GetProperty("kind").GetString() == "cancellation" &&
+                deadlines[0].GetProperty("label").GetString() == "Hotel — free cancellation ends" &&
+                deadlines[0].GetProperty("tripId").GetGuid() == earlier.Id &&
+                deadlines[1].GetProperty("kind").GetString() == "race-day" &&
+                deadlines[1].GetProperty("label").GetString() == "Earlier race — race day" &&
+                deadlines[1].GetProperty("tripId").GetGuid() == earlier.Id, "deadline kinds labels and trip IDs");
+            Check(deadlines.All(d => d.GetProperty("tripId").GetGuid() != monthOnly.Id &&
+                d.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(new[] { "date", "kind", "label", "tripId" }.Order())),
+                "month-only race has no race day and deadlines have exact shape");
+
+            db.Lodgings.AddRange(Enumerable.Range(0, 5).Select(i => NewLodging(earlier, $"Extra {i}", today.AddDays(i))));
+            await db.SaveChangesAsync();
+            var capped = (await client.GetFromJsonAsync<JsonElement>("/api/dashboard")).GetProperty("comingUp").EnumerateArray().ToArray();
+            Check(capped.Length == 5 && capped[0].GetProperty("date").GetString() == today.ToString("yyyy-MM-dd") &&
+                capped.Select(d => d.GetProperty("date").GetString()).SequenceEqual(capped.Select(d => d.GetProperty("date").GetString()).Order(StringComparer.Ordinal)),
+                "deadline cap includes today and earliest five");
+
+            var legacyRace = await db.RaceEvents.Where(r => r.NextDate != null).OrderBy(r => r.NextDate).FirstAsync();
+            var otherRace = await db.RaceEvents.FirstAsync(r => r.Id != legacyRace.Id);
+            var legacy = new TrackerEntry { Id = Guid.NewGuid(), UserId = owner, RaceId = legacyRace.Id,
+                Status = "entered", CreatedAt = now, UpdatedAt = now };
+            db.TrackerEntries.AddRange(legacy,
+                new TrackerEntry { Id = Guid.NewGuid(), UserId = owner, RaceId = otherRace.Id, Status = "watching",
+                    RaceName = "Snapshot later", RaceStartDate = new DateOnly(9998, 1, 1), CreatedAt = now, UpdatedAt = now },
+                new TrackerEntry { Id = Guid.NewGuid(), UserId = other, RaceId = legacyRace.Id, Status = "watching", CreatedAt = now, UpdatedAt = now });
+            await db.SaveChangesAsync();
+            var tracker = (await client.GetFromJsonAsync<JsonElement>("/api/dashboard")).GetProperty("tracker");
+            var list = await GetArray("/api/tracker-entries");
+            Check(legacy.RaceStartDate is null && tracker.GetProperty("count").GetInt32() == 2 &&
+                tracker.GetProperty("nextEntryName").GetString() == legacyRace.Name &&
+                tracker.GetProperty("nextEntryStatus").GetString() == "entered", "tracker summary coalesces legacy catalog date and scopes count");
+            Check(tracker.GetProperty("nextEntryName").GetString() == list[0].GetProperty("raceName").GetString() &&
+                tracker.GetProperty("nextEntryStatus").GetString() == list[0].GetProperty("status").GetString(),
+                "dashboard tracker agrees with tracker list ordering");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner || t.UserId == other).ToListAsync());
+            await db.SaveChangesAsync();
+            db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(e => e.UserId == owner || e.UserId == other).ToListAsync());
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner || u.Id == other).ToListAsync());
             await db.SaveChangesAsync();
         }
     }

@@ -3,6 +3,13 @@ import type { RaceDiscipline, RaceEntryType } from "./raceCatalog";
 
 export type TrackerStatus = "watching" | "entered" | "got-in" | "didnt-get-in";
 
+export const TRACKER_STATUS_LABELS: Record<TrackerStatus, string> = {
+  watching: "Watching",
+  entered: "Entered",
+  "got-in": "Got in",
+  "didnt-get-in": "Didn't get in",
+};
+
 export interface TrackerEntry {
   id: string;
   raceId: string;

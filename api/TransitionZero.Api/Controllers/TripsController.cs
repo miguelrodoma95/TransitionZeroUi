@@ -177,7 +177,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     private BadRequestObjectResult Invalid(string message) =>
         BadRequest(new ProblemDetails { Title = message, Status = 400 });
 
-    private static TripResponse ToResponse(Trip trip) =>
+    internal static TripResponse ToResponse(Trip trip) =>
         new(trip.Id, trip.RaceId, trip.TrackerEntryId, trip.Status, trip.Name, trip.RaceName,
             trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate,
             trip.Result, trip.FinishTime);

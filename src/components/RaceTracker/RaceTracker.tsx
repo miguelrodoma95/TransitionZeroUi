@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { Link } from "react-router-dom";
 import { AuthApiError, getAuthErrorMessage } from "../../services/authService";
-import { deleteTrackerEntry, getTrackerEntries, updateTrackerEntry } from "../../services/trackerService";
+import { deleteTrackerEntry, getTrackerEntries, TRACKER_STATUS_LABELS, updateTrackerEntry } from "../../services/trackerService";
 import type { TrackerEntry, TrackerStatus } from "../../services/trackerService";
 import { createTrip, deleteTrip } from "../../services/tripsService";
 import { RaceDateLine } from "../RacePicker/RaceDateLine";
@@ -113,8 +113,8 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
       <div className={styles.actions}>
         <label className={styles.statusLabel}>Entry status
           <select className={styles.select} value={entry.status} disabled={busy} onChange={(event) => { void changeStatus(event.target.value as TrackerStatus); }}>
-            <option value="watching">Watching</option><option value="entered">Entered</option>
-            <option value="got-in">Got in</option><option value="didnt-get-in">Didn't get in</option>
+            {Object.entries(TRACKER_STATUS_LABELS).map(([status, label]) =>
+              <option key={status} value={status}>{label}</option>)}
           </select>
         </label>
         {entry.linkedTripId ? <Link className={styles.button} to={`/trips/${encodeURIComponent(entry.linkedTripId)}`}>Open trip</Link>

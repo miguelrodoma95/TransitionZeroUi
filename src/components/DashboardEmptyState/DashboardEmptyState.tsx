@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import {
   ArrowRight,
   MapPin,
@@ -12,8 +13,8 @@ import { useDashboardEmptyStateStyles } from "./DashboardEmptyState.styles";
 
 interface DashboardEmptyStateProps {
   profile: AthleteProfile;
-  onSignOut: () => void;
   onPlanRace: () => void;
+  children?: ReactNode;
 }
 
 interface DialogContent {
@@ -26,7 +27,7 @@ function getDisciplineLabel(discipline: Discipline): string {
   return DISCIPLINES.find((item) => item.value === discipline)?.label ?? discipline;
 }
 
-export function DashboardEmptyState({ profile, onSignOut, onPlanRace }: DashboardEmptyStateProps) {
+export function DashboardEmptyState({ profile, onPlanRace, children }: DashboardEmptyStateProps) {
   const styles = useDashboardEmptyStateStyles();
   const [dialog, setDialog] = useState<DialogContent | null>(null);
   const greetingName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
@@ -96,10 +97,10 @@ export function DashboardEmptyState({ profile, onSignOut, onPlanRace }: Dashboar
             </div>
           </section>
 
+          {children}
           <footer className={styles.dashboardFooter}>
             <div className={styles.brandLockup}><Brand /></div>
             <span>Built for the journey to your next start line.</span>
-            <button type="button" onClick={onSignOut}>Sign out</button>
           </footer>
         </div>
       </main>

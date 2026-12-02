@@ -213,6 +213,16 @@ The HTTP integration checks use a test authentication scheme, not a real user lo
 dotnet run --project api\TransitionZero.Api.Tests -c Release
 ```
 
+## Dashboard
+
+Authenticated `GET /api/dashboard` returns the caller's `nextTrip` and remaining
+`upcomingTrips` as trip DTOs, ordered by race start date or arrival date when
+the race date is unknown. Only planning or ballot-pending trips on or after the
+current UTC date are included. `comingUp` contains up to five future or current
+race-day and lodging cancellation deadlines, and `tracker` is either null or
+the count and first entry from the same ordering used by the tracker list.
+The Overview computes its countdown from the browser's local date.
+
 ## Trips
 
 Authenticated users can create trips with `POST /api/trips`, supplying exactly one of
