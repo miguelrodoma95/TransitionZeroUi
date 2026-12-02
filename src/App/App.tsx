@@ -11,9 +11,10 @@ import { TripLanding } from "../components/Trip/TripLanding";
 import { MyTrips } from "../components/Trip/MyTrips";
 import { AppShell } from "../components/AppShell/AppShell";
 import { RaceTracker } from "../components/RaceTracker/RaceTracker";
+import { ProfilePage } from "../components/ProfilePage/ProfilePage";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
-import { AuthApiError, getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
+import { AuthApiError, clearSession, getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
 import { createTrackerEntry } from "../services/trackerService";
 import type { AthleteProfile } from "../types";
 import { useAppStyles, useGlobalStyles } from "./App.styles";
@@ -46,6 +47,12 @@ export default function App() {
     const saved = await getProfile();
     setProfile(saved);
     navigate("/dashboard");
+  };
+
+  const handleAccountDeleted = () => {
+    clearSession();
+    setProfile(null);
+    navigate("/sign-in", { replace: true });
   };
 
   const handleOnboardingComplete = async (selection?: { raceId: string; intent: RaceIntent }) => {
@@ -111,6 +118,7 @@ export default function App() {
           } />
           <Route path="/trips" element={<MyTrips />} />
           <Route path="/tracker" element={<RaceTracker />} />
+          <Route path="/profile" element={profile && <ProfilePage profile={profile} onProfileSaved={setProfile} onAccountDeleted={handleAccountDeleted} />} />
           <Route path="/trips/new" element={<CreateTrip />} />
           <Route path="/trips/:id" element={profile && <TripLanding profile={profile} onProfileChange={setProfile} />} />
           <Route path="/trips/:id/travel" element={profile && <TripLanding profile={profile} onProfileChange={setProfile} travelTab />} />

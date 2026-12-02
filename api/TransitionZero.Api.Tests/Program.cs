@@ -6,6 +6,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Azure.Identity;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +32,10 @@ await RaceCatalogImport.RunAsync(["--verify-dev-catalog"], connection);
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Logging.ClearProviders();
 builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlServer(connection));
+builder.Services.AddIdentityApiEndpoints<ApplicationUser>(options =>
+{
+    options.SignIn.RequireConfirmedEmail = true;
+}).AddEntityFrameworkStores<AppDbContext>();
 var mapsCredential = new DefaultAzureCredential();
 builder.Services.AddSingleton(mapsCredential);
 builder.Services.AddSingleton<AzureMapsTokenService>();
@@ -43,6 +48,7 @@ await using var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapGroup("/api/auth").MapIdentityApi<ApplicationUser>();
 await app.StartAsync();
 try
 {
@@ -135,6 +141,8 @@ try
     }
     currentSection = "profile";
     await TestProfile();
+    currentSection = "TestProfileDeletion";
+    await TestProfileDeletion();
     currentSection = "trips";
     await TestTrips();
     currentSection = "TestTracker";
@@ -1313,6 +1321,128 @@ try
             client.DefaultRequestHeaders.Remove("X-Test-User");
             db.ChangeTracker.Clear();
             db.Users.RemoveRange(await db.Users.Where(u => u.Id == id || u.Id == otherId).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+    }
+
+    async Task TestProfileDeletion()
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var ownerId = Guid.NewGuid().ToString();
+        var otherId = Guid.NewGuid().ToString();
+        var ownerEmail = $"{ownerId}@example.invalid";
+        const string password = "ProfileDelete123!";
+        var owner = new ApplicationUser
+        {
+            Id = ownerId, Email = ownerEmail, UserName = ownerEmail, EmailConfirmed = true
+        };
+        var other = new ApplicationUser
+        {
+            Id = otherId, Email = $"{otherId}@example.invalid", UserName = otherId, EmailConfirmed = true
+        };
+        var ownerCreate = await userManager.CreateAsync(owner, password);
+        var otherCreate = await userManager.CreateAsync(other, password);
+        Check(ownerCreate.Succeeded && otherCreate.Succeeded, "deletion fixture users created");
+
+        var raceId = "run-london-marathon";
+        var now = DateTimeOffset.UtcNow;
+        var ownerTracker = new TrackerEntry
+        {
+            Id = Guid.NewGuid(), UserId = ownerId, RaceId = raceId, Status = "entered",
+            CreatedAt = now, UpdatedAt = now
+        };
+        var otherTracker = new TrackerEntry
+        {
+            Id = Guid.NewGuid(), UserId = otherId, RaceId = raceId, Status = "entered",
+            CreatedAt = now, UpdatedAt = now
+        };
+        var ownerTrip = new Trip
+        {
+            Id = Guid.NewGuid(), UserId = ownerId, TrackerEntryId = ownerTracker.Id,
+            Status = "planned", Name = "Owner trip", RaceName = "London Marathon", City = "London",
+            ArriveDate = new DateOnly(2027, 4, 22), DepartDate = new DateOnly(2027, 4, 27), CreatedAt = now
+        };
+        var otherTrip = new Trip
+        {
+            Id = Guid.NewGuid(), UserId = otherId, TrackerEntryId = otherTracker.Id,
+            Status = "planned", Name = "Other trip", RaceName = "London Marathon", City = "London",
+            ArriveDate = new DateOnly(2027, 4, 22), DepartDate = new DateOnly(2027, 4, 27), CreatedAt = now
+        };
+        db.TrackerEntries.AddRange(ownerTracker, otherTracker);
+        db.Trips.AddRange(ownerTrip, otherTrip);
+        db.UserDisciplines.AddRange(
+            new UserDiscipline { UserId = ownerId, Discipline = "run" },
+            new UserDiscipline { UserId = otherId, Discipline = "triathlon" });
+        db.TravelSegments.AddRange(
+            new TravelSegment { Id = Guid.NewGuid(), TripId = ownerTrip.Id, Type = "flight", FromLocation = "SFO", ToLocation = "LHR" },
+            new TravelSegment { Id = Guid.NewGuid(), TripId = otherTrip.Id, Type = "flight", FromLocation = "JFK", ToLocation = "LHR" });
+        db.Lodgings.AddRange(
+            new Lodging { Id = Guid.NewGuid(), TripId = ownerTrip.Id, Name = "Owner hotel", CheckIn = new DateOnly(2027, 4, 22), CheckOut = new DateOnly(2027, 4, 27) },
+            new Lodging { Id = Guid.NewGuid(), TripId = otherTrip.Id, Name = "Other hotel", CheckIn = new DateOnly(2027, 4, 22), CheckOut = new DateOnly(2027, 4, 27) });
+        db.CrewMembers.AddRange(
+            new CrewMember { Id = Guid.NewGuid(), TripId = ownerTrip.Id, Name = "Owner crew" },
+            new CrewMember { Id = Guid.NewGuid(), TripId = otherTrip.Id, Name = "Other crew" });
+        db.ItineraryItems.AddRange(
+            new ItineraryItem { Id = Guid.NewGuid(), TripId = ownerTrip.Id, Title = "Owner event", Date = new DateOnly(2027, 4, 24) },
+            new ItineraryItem { Id = Guid.NewGuid(), TripId = otherTrip.Id, Title = "Other event", Date = new DateOnly(2027, 4, 24) });
+        db.GearItems.AddRange(
+            new GearItem { Id = Guid.NewGuid(), TripId = ownerTrip.Id, Name = "Owner shoes", Category = "Run" },
+            new GearItem { Id = Guid.NewGuid(), TripId = otherTrip.Id, Name = "Other shoes", Category = "Run" });
+        await db.SaveChangesAsync();
+
+        try
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-Auth");
+            Check((await client.DeleteAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "profile deletion authorization");
+            client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+            client.DefaultRequestHeaders.Add("X-Test-User", ownerId);
+            Check((await client.DeleteAsync("/api/profile")).StatusCode == HttpStatusCode.NoContent, "profile deletion returns 204");
+            Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.Unauthorized, "deleted profile token rejected");
+
+            var deletedLogin = await client.PostAsJsonAsync("/api/auth/login?useCookies=false",
+                new { email = ownerEmail, password });
+            Check(deletedLogin.StatusCode == HttpStatusCode.Unauthorized, "deleted account sign-in rejected");
+
+            db.ChangeTracker.Clear();
+            Check(!await db.Trips.AnyAsync(trip => trip.UserId == ownerId), "deleted account trips removed");
+            Check(!await db.TrackerEntries.AnyAsync(entry => entry.UserId == ownerId), "deleted account tracker entries removed");
+            Check(!await db.UserDisciplines.AnyAsync(discipline => discipline.UserId == ownerId), "deleted account disciplines removed");
+            Check(!await db.TravelSegments.AnyAsync(item => item.TripId == ownerTrip.Id) &&
+                !await db.Lodgings.AnyAsync(item => item.TripId == ownerTrip.Id) &&
+                !await db.CrewMembers.AnyAsync(item => item.TripId == ownerTrip.Id) &&
+                !await db.ItineraryItems.AnyAsync(item => item.TripId == ownerTrip.Id) &&
+                !await db.GearItems.AnyAsync(item => item.TripId == ownerTrip.Id), "deleted account trip children removed");
+            Check(!await db.Users.AnyAsync(user => user.Id == ownerId), "deleted identity user removed");
+
+            var otherDataIntact = await db.Users.AnyAsync(user => user.Id == otherId) &&
+                await db.Trips.AnyAsync(trip => trip.Id == otherTrip.Id && trip.UserId == otherId) &&
+                await db.TrackerEntries.AnyAsync(entry => entry.Id == otherTracker.Id && entry.UserId == otherId) &&
+                await db.UserDisciplines.AnyAsync(discipline => discipline.UserId == otherId && discipline.Discipline == "triathlon") &&
+                await db.TravelSegments.AnyAsync(item => item.TripId == otherTrip.Id) &&
+                await db.Lodgings.AnyAsync(item => item.TripId == otherTrip.Id) &&
+                await db.CrewMembers.AnyAsync(item => item.TripId == otherTrip.Id) &&
+                await db.ItineraryItems.AnyAsync(item => item.TripId == otherTrip.Id) &&
+                await db.GearItems.AnyAsync(item => item.TripId == otherTrip.Id);
+            Check(otherDataIntact, "second account data untouched");
+
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", otherId);
+            Check((await client.GetAsync("/api/profile")).StatusCode == HttpStatusCode.OK, "other account profile remains accessible");
+            Console.WriteLine("Passed: profile deletion authorization, transactional cleanup, identity removal, sign-in rejection and account isolation.");
+        }
+        finally
+        {
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Remove("X-Test-Auth");
+            client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(trip => trip.UserId == ownerId || trip.UserId == otherId).ToListAsync());
+            await db.SaveChangesAsync();
+            db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(entry => entry.UserId == ownerId || entry.UserId == otherId).ToListAsync());
+            db.UserDisciplines.RemoveRange(await db.UserDisciplines.Where(discipline => discipline.UserId == ownerId || discipline.UserId == otherId).ToListAsync());
+            db.Users.RemoveRange(await db.Users.Where(user => user.Id == ownerId || user.Id == otherId).ToListAsync());
             await db.SaveChangesAsync();
         }
     }

@@ -5,11 +5,23 @@ export function getProfile(): Promise<AthleteProfile> {
   return request<AthleteProfile>("/api/profile", {}, true);
 }
 
-export function saveProfile(displayName: string | null, disciplines: Discipline[]): Promise<AthleteProfile> {
+export function saveProfile(
+  displayName: string | null,
+  disciplines: Discipline[],
+  homeAirport?: string | null,
+): Promise<AthleteProfile> {
   return request<AthleteProfile>("/api/profile", {
     method: "PUT",
-    body: JSON.stringify({ displayName, disciplines }),
+    body: JSON.stringify({
+      displayName,
+      disciplines,
+      ...(homeAirport !== undefined ? { homeAirport } : {}),
+    }),
   }, true);
+}
+
+export function deleteProfile(): Promise<void> {
+  return request<void>("/api/profile", { method: "DELETE" }, true);
 }
 
 export function saveHomeAirport(profile: AthleteProfile, homeAirport: string): Promise<AthleteProfile> {
