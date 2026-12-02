@@ -36,8 +36,8 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
         if (trip is null) return NotFound();
         var item = new ItineraryItem { Id = Guid.NewGuid(), TripId = tripId };
         if (input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("date", out _) ||
-            !Apply(item, input, trip)) return Invalid();
-        await UpdateItemGeocode(item, null, true, ct);
+            !LocationGeocoding.TryReadCoordinates(input, out var coordinates) || !Apply(item, input, trip)) return Invalid();
+        await UpdateItemGeocode(item, trip, null, true, coordinates, ct);
         db.ItineraryItems.Add(item);
         await db.SaveChangesAsync(ct);
         return Created($"/api/trips/{tripId}/itinerary-items/{item.Id}", ItemDto(item));
@@ -51,8 +51,8 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
         var item = await db.ItineraryItems.SingleOrDefaultAsync(x => x.TripId == tripId && x.Id == id, ct);
         if (item is null) return NotFound();
         var previousLocation = item.Location;
-        if (!Apply(item, input, trip)) return Invalid();
-        await UpdateItemGeocode(item, previousLocation, false, ct);
+        if (!LocationGeocoding.TryReadCoordinates(input, out var coordinates) || !Apply(item, input, trip)) return Invalid();
+        await UpdateItemGeocode(item, trip, previousLocation, false, coordinates, ct);
         await db.SaveChangesAsync(ct);
         return Ok(ItemDto(item));
     }
@@ -130,7 +130,7 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
     private static bool Apply(ItineraryItem item, JsonElement input, Trip trip)
     {
         if (input.ValueKind != JsonValueKind.Object || !input.EnumerateObject().Any(p =>
-            p.Name is "title" or "date" or "startTime" or "endTime" or "tag" or "location" or "details")) return false;
+            p.Name is "title" or "date" or "startTime" or "endTime" or "tag" or "location" or "details" or "latitude" or "longitude")) return false;
         string? title = item.Title, date = item.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             start = item.StartTime, end = item.EndTime, tag = item.Tag, location = item.Location, details = item.Details;
         if (!ReadString(input, "title", ref title) || !ReadString(input, "date", ref date) ||
@@ -147,22 +147,12 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
         return true;
     }
 
-    private async Task UpdateItemGeocode(ItineraryItem item, string? previousLocation, bool isNew, CancellationToken cancellationToken)
+    private async Task UpdateItemGeocode(ItineraryItem item, Trip trip, string? previousLocation, bool isNew,
+        (double Latitude, double Longitude)? coordinates, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(item.Location))
-        {
-            item.Latitude = null;
-            item.Longitude = null;
-            item.GeocodeStatus = null;
-            return;
-        }
-        if (!isNew && string.Equals(item.Location, previousLocation, StringComparison.Ordinal) && item.GeocodeStatus is not null)
-            return;
-
-        var result = await geocodingService.GeocodeAsync(item.Location, cancellationToken);
-        item.Latitude = result?.Latitude;
-        item.Longitude = result?.Longitude;
-        item.GeocodeStatus = result?.Resolved == true ? "resolved" : "unresolved";
+        (item.Latitude, item.Longitude, item.GeocodeStatus) = await LocationGeocoding.ResolveAsync(
+            geocodingService, trip, item.Location, previousLocation, isNew,
+            item.Latitude, item.Longitude, item.GeocodeStatus, coordinates, cancellationToken);
     }
 
     private static bool ValidTime(string? value) =>
