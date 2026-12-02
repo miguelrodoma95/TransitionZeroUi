@@ -12,7 +12,9 @@ export interface Lodging {
 }
 export interface CrewMember { id: string; tripId: string; name: string }
 export type TravelInput = Omit<TravelSegment, "id" | "tripId">;
-export type LodgingInput = Omit<Lodging, "id" | "tripId" | "latitude" | "longitude" | "geocodeStatus">;
+export type LodgingInput = Omit<Lodging, "id" | "tripId" | "latitude" | "longitude" | "geocodeStatus"> & {
+  latitude?: number; longitude?: number;
+};
 
 const path = (tripId: string, collection: string, id?: string) =>
   `/api/trips/${encodeURIComponent(tripId)}/${collection}${id ? `/${encodeURIComponent(id)}` : ""}`;
