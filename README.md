@@ -288,7 +288,8 @@ The itinerary map uses one shared Gen2 Azure Maps account for dev and prod.
 Authentication is Entra-only; subscription keys are disabled and never used.
 Configure its public `AzureMaps:ClientId` in app settings or local User Secrets.
 Authenticated clients obtain short-lived tokens from `GET /api/maps/token`.
-Lodging addresses and itinerary locations are geocoded on write and cached,
-including unresolved searches. `GET /api/trips/{tripId}/map-pins` projects
+Lodging addresses and itinerary locations offer place picks whose coordinates
+are stored on save. Free text falls back to trip-city-biased geocoding, with
+results cached, including unresolved searches. `GET /api/trips/{tripId}/map-pins` projects
 existing lodging, itinerary-item, and race locations as pins. Travel segments
 are not pinned in V1.
