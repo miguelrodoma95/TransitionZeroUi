@@ -53,9 +53,9 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         var raceEndDate = race?.NextEndDate;
         var name = request.Name is null ? $"{raceName} — {city}" : request.Name.Trim();
         if (string.IsNullOrWhiteSpace(name)) return Invalid("Trip name is required.");
-        if (request.IsLocal && raceStartDate.HasValue && (request.ArriveDate.HasValue || request.DepartDate.HasValue))
-            return Invalid("Local trip dates are derived from the race.");
-        if (!raceStartDate.HasValue && (!request.ArriveDate.HasValue || !request.DepartDate.HasValue))
+        if (request.IsLocal && (request.ArriveDate.HasValue || request.DepartDate.HasValue))
+            return Invalid("Local trip creation does not accept arrival or departure dates.");
+        if (!request.IsLocal && !raceStartDate.HasValue && (!request.ArriveDate.HasValue || !request.DepartDate.HasValue))
             return Invalid("Arrival and departure dates are required when the race date is unknown.");
 
         DateOnly? arriveDate;
@@ -63,7 +63,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         try
         {
             arriveDate = request.ArriveDate ?? raceStartDate?.AddDays(-1);
-            departDate = request.IsLocal ? (raceStartDate.HasValue ? raceEndDate ?? raceStartDate : request.DepartDate)
+            departDate = request.IsLocal ? (raceStartDate.HasValue ? raceEndDate ?? raceStartDate : null)
                 : request.DepartDate ?? (raceEndDate ?? raceStartDate)?.AddDays(2);
         }
         catch (ArgumentOutOfRangeException)
@@ -74,7 +74,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
 
         var trip = new Trip
         {
-            Id = Guid.NewGuid(), UserId = userId, RaceId = race?.Id,
+            Id = Guid.NewGuid(), UserId = userId, RaceId = race?.Id, Race = race,
             TrackerEntryId = request.TrackerEntryId, Status = status, Name = name,
             RaceName = raceName, City = city, Country = race?.Country,
             RaceStartDate = raceStartDate, RaceEndDate = raceEndDate,
@@ -100,7 +100,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
-        var trips = await db.Trips.AsNoTracking().Where(t => t.UserId == userId)
+        var trips = await db.Trips.AsNoTracking().Include(t => t.Race).Where(t => t.UserId == userId)
             .OrderBy(t => (t.RaceStartDate ?? t.ArriveDate) == null)
             .ThenBy(t => t.RaceStartDate ?? t.ArriveDate).ToListAsync(cancellationToken);
         return Ok(trips.Select(ToResponse).ToList());
@@ -111,7 +111,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
-        var trip = await db.Trips.AsNoTracking()
+        var trip = await db.Trips.AsNoTracking().Include(t => t.Race)
             .SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
         return trip is null ? NotFound() : Ok(ToResponse(trip));
     }
@@ -121,7 +121,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
-        var trip = await db.Trips.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
+        var trip = await db.Trips.Include(t => t.Race).SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
         if (trip is null) return NotFound();
 
         if (!request.HasName && !request.HasArriveDate && !request.HasDepartDate && !request.HasIsLocal)
@@ -178,7 +178,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
-        var trip = await db.Trips.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
+        var trip = await db.Trips.Include(t => t.Race).SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
         if (trip is null) return NotFound();
 
         if (request.Result is not (null or "finished" or "dnf" or "dns"))
@@ -202,7 +202,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     internal static TripResponse ToResponse(Trip trip) =>
         new(trip.Id, trip.RaceId, trip.TrackerEntryId, trip.Status, trip.Name, trip.RaceName,
             trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate,
-            trip.Result, trip.FinishTime, trip.ResultPromptDismissedAt, trip.IsLocal);
+            trip.Result, trip.FinishTime, trip.ResultPromptDismissedAt, trip.IsLocal, trip.Race?.TypicalMonth);
 }
 
 public sealed record CreateTripRequest(string? RaceId, Guid? TrackerEntryId, ManualRaceRequest? ManualRace,
@@ -227,4 +227,4 @@ public sealed class UpdateTripRequest
 public sealed record RecordTripResultRequest(string? Result, string? FinishTime);
 public sealed record TripResponse(Guid Id, string? RaceId, Guid? TrackerEntryId, string Status, string Name,
     string RaceName, string City, string? Country, DateOnly? RaceStartDate, DateOnly? RaceEndDate,
-    DateOnly? ArriveDate, DateOnly? DepartDate, string? Result, string? FinishTime, DateTimeOffset? ResultPromptDismissedAt, bool IsLocal);
+    DateOnly? ArriveDate, DateOnly? DepartDate, string? Result, string? FinishTime, DateTimeOffset? ResultPromptDismissedAt, bool IsLocal, int? TypicalMonth);

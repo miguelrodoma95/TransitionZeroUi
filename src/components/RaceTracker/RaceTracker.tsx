@@ -3,7 +3,6 @@ import type { FormEvent } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { Link } from "react-router-dom";
 import { AuthApiError, getAuthErrorMessage } from "../../services/authService";
-import { getRace } from "../../services/raceCatalog";
 import { deleteTrackerEntry, getTrackerEntries, TRACKER_STATUS_LABELS, updateTrackerEntry } from "../../services/trackerService";
 import type { TrackerEntry, TrackerStatus } from "../../services/trackerService";
 import { createTrip, deleteTrip } from "../../services/tripsService";
@@ -92,10 +91,6 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
 
   const create = (dates?: { arriveDate: string; departDate: string }) => run(async () => {
     try {
-      if (isLocal && !dates && !(await getRace(entry.raceId)).nextDate) {
-        setShowDates(true);
-        return;
-      }
       const trip = await createTrip({ trackerEntryId: entry.id, ...dates, ...(isLocal ? { isLocal: true } : {}) });
       onUpdate({ ...entry, linkedTripId: trip.id, linkedTripStatus: trip.status });
       setShowDates(false);
@@ -142,7 +137,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
     {!entry.linkedTripId && (entry.status === "entered" || entry.status === "got-in") &&
       <TravelModeControl isLocal={isLocal} onChange={(local) => { setIsLocal(local); setShowDates(false); }} disabled={busy} />}
     {showDates && !entry.linkedTripId && <form className={styles.dates} onSubmit={submitDates}>
-      <span>{isLocal ? "Dates needed — this race's date isn't announced yet." : "Race date to be confirmed — pick your travel dates."}</span>
+      <span>Race date to be confirmed — pick your travel dates.</span>
       <label>Arrive<input type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></label>
       <label>Depart<input type="date" required min={arrive || undefined} value={depart} onChange={(event) => setDepart(event.target.value)} /></label>
       <button className={styles.button} disabled={busy} type="submit">{busy ? "Creating..." : "Create trip"}</button>

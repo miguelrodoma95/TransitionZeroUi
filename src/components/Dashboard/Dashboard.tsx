@@ -10,7 +10,7 @@ import type { Trip } from "../../services/tripsService";
 import type { AthleteProfile } from "../../types";
 import { DashboardEmptyState } from "../DashboardEmptyState/DashboardEmptyState";
 import { useMyTripsStyles } from "../Trip/MyTrips.styles";
-import { daysUntil, formatCountdown, localToday } from "../Trip/tripDates";
+import { daysUntil, formatCountdown, localToday, unannouncedTripDate } from "../Trip/tripDates";
 import { useDashboardStyles } from "./Dashboard.styles";
 
 interface DashboardProps {
@@ -87,7 +87,7 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
 
 function tripLink(id: string) { return `/trips/${encodeURIComponent(id)}`; }
 function location(trip: Trip) { return [trip.city, trip.country].filter(Boolean).join(", "); }
-function dateLine(trip: Trip) { return trip.raceStartDate ? formatRaceDate(trip.raceStartDate, trip.raceEndDate) : "Date to be confirmed"; }
+function dateLine(trip: Trip) { return trip.raceStartDate ? formatRaceDate(trip.raceStartDate, trip.raceEndDate) : unannouncedTripDate(trip); }
 
 function StatusChip({ trip }: { trip: Trip }) {
   const styles = useMyTripsStyles();
