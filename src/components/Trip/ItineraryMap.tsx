@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as atlas from "azure-maps-control";
 import "azure-maps-control/dist/atlas.min.css";
 import { getMapPinKey, getMapsToken } from "../../services/mapsService";
-import type { MapPin } from "../../services/mapsService";
+import type { MapPin, PlaceCandidate } from "../../services/mapsService";
 import { useTripStyles } from "./Trip.styles";
 
 const markerColors: Record<MapPin["kind"], string> = {
@@ -35,8 +35,9 @@ function fitPins(map: atlas.Map, pins: MapPin[]) {
   map.setCamera({ bounds: atlas.data.BoundingBox.fromPositions(positions), padding: 48 });
 }
 
-export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable }: {
+export function ItineraryMap({ pins, preview, selectedPinKey, onSelectPin, onUnavailable }: {
   pins: MapPin[];
+  preview: PlaceCandidate | null;
   selectedPinKey: string | null;
   onSelectPin: (pin: MapPin) => void;
   onUnavailable: () => void;
@@ -45,6 +46,8 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
   const mapElement = useRef<HTMLDivElement>(null);
   const mapRef = useRef<atlas.Map | null>(null);
   const markersRef = useRef<Map<string, atlas.HtmlMarker>>(new Map());
+  const previewMarkerRef = useRef<atlas.HtmlMarker | null>(null);
+  const previousCameraRef = useRef<atlas.CameraOptions | null>(null);
   const selectedKeyRef = useRef(selectedPinKey);
   const pinsRef = useRef(pins);
   const onSelectRef = useRef(onSelectPin);
@@ -58,7 +61,7 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
   onUnavailableRef.current = onUnavailable;
 
   useEffect(() => {
-    if (failed || pins.length === 0) return;
+    if (failed) return;
     let disposed = false;
     let map: atlas.Map | null = null;
     void getMapsToken().then((token) => {
@@ -88,6 +91,8 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
     return () => {
       disposed = true;
       markersRef.current.clear();
+      previewMarkerRef.current = null;
+      previousCameraRef.current = null;
       mapRef.current = null;
       map?.dispose();
       setMapReady(false);
@@ -102,7 +107,7 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    map.markers.clear();
+    for (const marker of markersRef.current.values()) map.markers.remove(marker);
     markersRef.current.clear();
     for (const pin of pins) {
       const marker = new atlas.HtmlMarker({
@@ -132,8 +137,33 @@ export function ItineraryMap({ pins, selectedPinKey, onSelectPin, onUnavailable 
     if (mapRef.current) fitPins(mapRef.current, pins);
   }, [pins, mapReady, selectedPinKey]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    if (previewMarkerRef.current) {
+      map.markers.remove(previewMarkerRef.current);
+      previewMarkerRef.current = null;
+    }
+    if (preview) {
+      if (!previousCameraRef.current) {
+        const { center, zoom, bearing, pitch } = map.getCamera();
+        previousCameraRef.current = { center, zoom, bearing, pitch };
+      }
+      const marker = new atlas.HtmlMarker({
+        anchor: "center",
+        position: [preview.longitude, preview.latitude],
+        htmlContent: '<div aria-label="Location preview" style="width:20px;height:20px;box-sizing:border-box;border:3px solid #475569;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(71,85,105,.35);"></div>',
+      });
+      map.markers.add(marker);
+      previewMarkerRef.current = marker;
+      map.setCamera({ center: [preview.longitude, preview.latitude], zoom: 13 });
+    } else if (previousCameraRef.current) {
+      map.setCamera(previousCameraRef.current);
+      previousCameraRef.current = null;
+    }
+  }, [preview, mapReady]);
+
   if (failed) return null;
-  if (pins.length === 0) return <p className={styles.mapEmpty}>Nothing to show on the map yet — add a lodging address or an item location and it will appear here.</p>;
 
   return <section className={styles.mapSection} aria-label="Trip map">
     <div className={styles.mapCanvas} ref={mapElement} role="img" aria-label="Map showing trip locations" />
