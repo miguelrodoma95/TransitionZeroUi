@@ -40,7 +40,7 @@ export function TripResultPrompt({ trip, onSaved }: { trip: Trip; onSaved: (trip
   const label = trip.result === "finished" ? `Finished${trip.finishTime ? ` · ${trip.finishTime}` : ""}` : trip.result?.toUpperCase();
   if (!trip.result && trip.resultPromptDismissedAt) return null;
   return <div className={styles.resultArea}>
-    {trip.result && !editing ? <button type="button" className={mergeClasses(styles.chip, styles.result, styles.resultEditor)}
+    {trip.result && !editing ? <button type="button" className={mergeClasses(styles.chip, trip.result === "finished" ? styles.result : styles.planning, styles.resultEditor)}
       aria-label={`Edit result: ${label}`} onClick={() => { setEditing(true); setFinished(trip.result === "finished"); setTime(trip.finishTime ?? ""); setError(""); }}>{label}</button> : <>
       <span className={styles.prompt}>{trip.result ? "Edit result" : "How did it go?"}</span>
       <div className={styles.resultButtons}>
