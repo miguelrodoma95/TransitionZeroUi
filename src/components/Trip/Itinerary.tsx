@@ -7,6 +7,7 @@ import { getMapPinKey, getMapPins } from "../../services/mapsService";
 import type { MapPin, PlaceCandidate } from "../../services/mapsService";
 import { deleteItineraryItem, getTimeline, saveItineraryItem } from "../../services/itineraryService";
 import type { ItineraryInput, Timeline, TimelineItem, UserTag } from "../../services/itineraryService";
+import { updateTrip } from "../../services/tripsService";
 import type { Trip } from "../../services/tripsService";
 import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { localToday } from "./tripDates";
@@ -56,7 +57,7 @@ function getPinRowKey(pin: MapPin): string {
   return `${pin.kind === "item" ? "custom" : "lodging-checkin"}-${pin.sourceId}`;
 }
 
-export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean }) {
+export function Itinerary({ trip, overview, onTripUpdated }: { trip: Trip; overview: boolean; onTripUpdated: (trip: Trip) => void }) {
   const styles = useTripStyles();
   const navigate = useNavigate();
   const [timeline, setTimeline] = useState<Timeline | null>(null);
@@ -71,6 +72,12 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   const [mobileView, setMobileView] = useState<"list" | "map">("list");
   const [selectedPinKey, setSelectedPinKey] = useState<string | null>(null);
   const [preview, setPreview] = useState<PlaceCandidate | null>(null);
+  const [addingDates, setAddingDates] = useState(false);
+  const [arrive, setArrive] = useState("");
+  const [depart, setDepart] = useState("");
+  const [dateError, setDateError] = useState("");
+  const [savingDates, setSavingDates] = useState(false);
+  const savingDatesRef = useRef(false);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => {
@@ -153,6 +160,33 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
     } catch (failure: unknown) { setError(getAuthErrorMessage(failure)); }
     finally { setBusy(false); }
   };
+
+  const saveDates = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (savingDatesRef.current) return;
+    if (!arrive || !depart || depart < arrive) { setDateError("Depart date must be on or after the arrive date."); return; }
+    savingDatesRef.current = true; setSavingDates(true); setDateError("");
+    try {
+      const updated = await updateTrip(trip.id, { arriveDate: arrive, departDate: depart });
+      onTripUpdated(updated);
+      setAddingDates(false);
+    } catch (failure: unknown) { setDateError(getAuthErrorMessage(failure)); }
+    finally { savingDatesRef.current = false; setSavingDates(false); }
+  };
+
+  if (!overview && trip.arriveDate === null && trip.departDate === null) return <section className={styles.panel}>
+    <h2>Itinerary</h2>
+    <p className={styles.note}>No dates yet — this race's date isn't announced yet</p>
+    {!addingDates ? <button className={styles.button} type="button" onClick={() => setAddingDates(true)}>Add dates</button>
+      : <form className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void saveDates(event); }}>
+        <div className={styles.dateFields}>
+          <div className={styles.field}><label htmlFor="itinerary-arrive">Arrive</label><input id="itinerary-arrive" type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></div>
+          <div className={styles.field}><label htmlFor="itinerary-depart">Depart</label><input id="itinerary-depart" type="date" required min={arrive || undefined} value={depart} onChange={(event) => setDepart(event.target.value)} /></div>
+        </div>
+        {dateError && <p className={styles.error} role="alert">{dateError}</p>}
+        <div className={styles.actions}><button className={styles.button} type="submit" disabled={savingDates}>{savingDates ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={savingDates} onClick={() => { setAddingDates(false); setDateError(""); }}>Cancel</button></div>
+      </form>}
+  </section>;
 
   if (!timeline) return error ? <div role="alert">{error} <button type="button" className={styles.link} onClick={() => setRevision((value) => value + 1)}>Try again</button></div> : <p role="status">Loading itinerary...</p>;
   const allItems = timeline.days.flatMap((day) => day.items);

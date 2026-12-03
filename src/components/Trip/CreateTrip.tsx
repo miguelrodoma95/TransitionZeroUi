@@ -40,7 +40,7 @@ export function CreateTrip() {
   const [submitting, setSubmitting] = useState(false);
   const busy = useRef(false);
   const monthOnly = !manual && race !== null && !race.nextDate;
-  const showTravelDates = !isLocal || monthOnly;
+  const showTravelDates = !isLocal;
   const localStart = manual ? raceDate : race?.nextDate;
   const localEnd = manual ? raceDate : race?.nextEndDate ?? localStart;
 
@@ -147,7 +147,7 @@ export function CreateTrip() {
                   <div className={styles.field}><label htmlFor="depart">Depart</label><input id="depart" type="date" required disabled={Boolean(createdTripId)} value={depart} min={arrive || undefined} aria-describedby={monthOnly ? "date-note" : undefined} onChange={(event) => { setDepart(event.target.value); setDepartEdited(true); }} /></div>
                 </div>
                 {monthOnly && race
-                  ? <p id="date-note" className={styles.note}>{isLocal ? "Dates needed — this race's date isn't announced yet." : `Usually in ${raceMonths[race.typicalMonth - 1]} — pick your dates`}</p>
+                  ? <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>
                   : (!manual || raceDate) && <p className={styles.note}>Prefilled from the race dates. Adjust them for travel days.</p>}</>}
                 {pastRace && <>
                   <div className={styles.field}><label htmlFor="race-result">Result</label><select className={styles.select} id="race-result" required value={result} onChange={(event) => {

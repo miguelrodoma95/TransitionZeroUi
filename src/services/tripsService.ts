@@ -16,6 +16,7 @@ export interface Trip {
   arriveDate: string | null;
   departDate: string | null;
   isLocal: boolean;
+  typicalMonth: number | null;
   result: TripResult | null;
   finishTime: string | null;
   resultPromptDismissedAt: string | null;

@@ -17,7 +17,7 @@ public sealed class DashboardController(AppDbContext db) : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var trips = await db.Trips.AsNoTracking()
+        var trips = await db.Trips.AsNoTracking().Include(t => t.Race)
             .Where(t => t.UserId == userId &&
                 (t.Status == "planning" || t.Status == "ballot-pending") &&
                 ((t.RaceStartDate ?? t.ArriveDate) == null || (t.RaceStartDate ?? t.ArriveDate) >= today))
