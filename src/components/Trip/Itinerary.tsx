@@ -29,6 +29,18 @@ function optional(value: FormDataEntryValue | null) { return String(value ?? "")
 function tagLabel(tag: UserTag | "race") { return tag === "race" ? "Race" : tags.find((entry) => entry.value === tag)?.label; }
 
 type Editing = { date: string; item?: TimelineItem };
+type ErrorField = "title" | "date" | "startTime" | "endTime" | "tag";
+type FieldErrors = Partial<Record<ErrorField, string>>;
+
+function isErrorField(name: string): name is ErrorField {
+  return name === "title" || name === "date" || name === "startTime" || name === "endTime" || name === "tag";
+}
+
+function focusField(field: HTMLElement | null) {
+  if (!field) return;
+  field.focus({ preventScroll: true });
+  field.scrollIntoView({ behavior: "smooth", block: "center" });
+}
 
 const ItineraryMap = lazy(() => import("./ItineraryMap").then(({ ItineraryMap: component }) => ({ default: component })));
 
@@ -49,6 +61,7 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   const navigate = useNavigate();
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -94,7 +107,7 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   }, []);
   const startEditing = (next: Editing) => {
     if (editing?.date !== next.date || editing?.item?.sourceId !== next.item?.sourceId) setPreview(null);
-    setEditing(next); setConfirming(null); setError("");
+    setEditing(next); setConfirming(null); setError(""); setFieldErrors({});
   };
 
   useEffect(() => {
@@ -106,23 +119,25 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing || busy) return;
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const tagValue = optional(form.get("tag"));
     const tag = tags.find((entry) => entry.value === tagValue)?.value ?? null;
-    if (tagValue !== null && tag === null) {
-      setError("Select a valid tag.");
-      return;
-    }
     const input: ItineraryInput = {
       title: String(form.get("title") ?? ""), date: String(form.get("date") ?? ""),
       startTime: optional(form.get("startTime")), endTime: optional(form.get("endTime")),
       tag, location: optional(form.get("location")), details: optional(form.get("details")), ...pickedCoordinates(form),
     };
-    if (input.endTime && (!input.startTime || input.endTime < input.startTime)) {
-      setError("End time requires a start time and must not be earlier than it.");
+    const errors: FieldErrors = {};
+    if (tagValue !== null && tag === null) errors.tag = "Select a valid tag.";
+    if (input.endTime && (!input.startTime || input.endTime < input.startTime))
+      errors.endTime = "End time requires a start time and must not be earlier than it.";
+    setFieldErrors(errors); setError("");
+    if (errors.endTime || errors.tag) {
+      focusField(formElement.querySelector(errors.endTime ? "#itinerary-endTime" : "#itinerary-tag"));
       return;
     }
-    setBusy(true); setError("");
+    setBusy(true);
     try {
       await saveItineraryItem(trip.id, input, editing.item?.sourceId ?? undefined);
       setEditing(null); setPreview(null); setRevision((value) => value + 1);
@@ -155,16 +170,35 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   </section>;
 
   const field = (label: string, name: keyof ItineraryInput, value: string | null | undefined, type = "text", required = false) =>
-    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label><input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} min={type === "date" ? trip.arriveDate : undefined} max={type === "date" ? trip.departDate : undefined} /></div>;
-  const form = (edit: Editing) => <form key={edit.item?.sourceId ?? `new-${edit.date}`} className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void save(event); }}>
+    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label><input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} min={type === "date" ? trip.arriveDate : undefined} max={type === "date" ? trip.departDate : undefined} aria-invalid={isErrorField(name) && fieldErrors[name] ? true : undefined} aria-describedby={isErrorField(name) && fieldErrors[name] ? `itinerary-${name}-error` : undefined} />
+      {isErrorField(name) && fieldErrors[name] && <p id={`itinerary-${name}-error`} className={styles.error} role="alert">{fieldErrors[name]}</p>}
+    </div>;
+  const form = (edit: Editing) => <form key={edit.item?.sourceId ?? `new-${edit.date}`} className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void save(event); }} onInvalid={(event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement) || !isErrorField(target.name)) return;
+    event.preventDefault();
+    setError("");
+    setFieldErrors((current) => ({ ...current, [target.name]: target.validationMessage }));
+    focusField(event.currentTarget.querySelector("input:invalid, select:invalid"));
+  }} onInput={(event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement) || !isErrorField(target.name)) return;
+    const name = target.name;
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next[name];
+      if (name === "startTime") delete next.endTime;
+      return next;
+    });
+  }}>
     {field("Title", "title", edit.item?.title, "text", true)}
     {field("Date", "date", edit.item?.date ?? edit.date, "date", true)}
     <div className={styles.dateFields}>{field("Start time (optional)", "startTime", edit.item?.startTime, "time")}{field("End time (optional)", "endTime", edit.item?.endTime, "time")}</div>
-    <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><select className={styles.select} id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""}><option value="">No tag</option>{tags.map((tag) => <option key={tag.value} value={tag.value}>{tag.label}</option>)}</select></div>
+    <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><select className={styles.select} id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""} aria-invalid={fieldErrors.tag ? true : undefined} aria-describedby={fieldErrors.tag ? "itinerary-tag-error" : undefined}><option value="">No tag</option>{tags.map((tag) => <option key={tag.value} value={tag.value}>{tag.label}</option>)}</select>{fieldErrors.tag && <p id="itinerary-tag-error" className={styles.error} role="alert">{fieldErrors.tag}</p>}</div>
     <LocationPicker tripId={trip.id} id="itinerary-location" name="location" label="Location (optional)" initialValue={edit.item?.location} onPick={setPreview} />
     {edit.item?.geocodeStatus === "unresolved" && <p className={styles.note}>Address not found — no map pin.</p>}
     <div className={styles.field}><label htmlFor="itinerary-details">Details (optional)</label><textarea id="itinerary-details" name="details" defaultValue={edit.item?.details ?? ""} /></div>
-    <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => { setEditing(null); setPreview(null); setError(""); }}>Cancel</button></div>
+    <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => { setEditing(null); setPreview(null); setError(""); setFieldErrors({}); }}>Cancel</button></div>
   </form>;
 
   return <>
@@ -201,7 +235,7 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
               {item.location && <p>{item.location}</p>}{item.details && <p>{item.details}</p>}{item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}
               {item.kind === "custom" && id && (confirming === id
                 ? <div className={styles.actions}><span>Delete this entry?</span><button type="button" className={styles.deleteLink} disabled={busy} onClick={() => { void remove(); }}>Delete</button><button type="button" className={styles.link} disabled={busy} onClick={() => setConfirming(null)}>Cancel</button></div>
-                : <div className={styles.actions}><button type="button" className={styles.link} onClick={() => startEditing({ date: day.date, item })}>Edit</button><button type="button" className={styles.deleteLink} onClick={() => { setConfirming(id); setEditing(null); setPreview(null); setError(""); }}>Remove</button></div>)}
+                : <div className={styles.actions}><button type="button" className={styles.link} onClick={() => startEditing({ date: day.date, item })}>Edit</button><button type="button" className={styles.deleteLink} onClick={() => { setConfirming(id); setEditing(null); setPreview(null); setError(""); setFieldErrors({}); }}>Remove</button></div>)}
               {editing?.item?.sourceId === id && editing.item?.kind === "custom" && form(editing)}
             </div>;
           })}
