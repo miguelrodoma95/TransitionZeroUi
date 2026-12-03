@@ -77,9 +77,15 @@ try
     }
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
-    Check(all.Length == 74, "total count");
-    Check(all.Count(x => x.GetProperty("nextDate").ValueKind != JsonValueKind.Null) == 52, "dated count");
-    Check(all.All(x => x.GetProperty("officialUrl").ValueKind == JsonValueKind.Null), "unset official URLs");
+    Check(all.Length == 85, "total count");
+    Check(all.Count(x => x.GetProperty("nextDate").ValueKind != JsonValueKind.Null) == 61, "dated count");
+    string[] newIds = ["run-eugene-marathon", "tri-703-victoria", "run-seattle-marathon-summer-events",
+        "tri-lake-wilderness-triathlon", "run-runx-seattle", "tri-seafair-triathlon", "swim-fat-salmon",
+        "tri-lake-meridian-triathlon", "run-seattle-marathon", "tri-chelanathon", "run-monterrey-marathon"];
+    Check(all.Where(x => !newIds.Contains(x.GetProperty("id").GetString()!))
+        .All(x => x.GetProperty("officialUrl").ValueKind == JsonValueKind.Null), "original races have no verified URLs");
+    Check(all.Count(x => newIds.Contains(x.GetProperty("id").GetString()!) &&
+        x.GetProperty("officialUrl").ValueKind == JsonValueKind.String) == 11, "new race URLs");
     var expectedWindows = new Dictionary<string, (string? opens, string? closes, string? results)>
     {
         ["run-london-marathon"] = ("2026-04-24", "2026-05-01", "2026-07-09"),
@@ -89,7 +95,9 @@ try
         ["run-berlin-marathon"] = ("2026-10-01", "2026-11-12", "2026-12-03"),
         ["run-chicago-marathon"] = ("2026-10-08", "2026-10-29", "2026-12-08"),
         ["run-nyc-marathon"] = (null, null, null),
-        ["run-paris-marathon"] = (null, null, null)
+        ["run-paris-marathon"] = (null, null, null),
+        ["run-eugene-marathon"] = ("2026-09-01", null, null),
+        ["tri-703-victoria"] = ("2026-08-27", null, null)
     };
     foreach (var (id, expected) in expectedWindows)
     {
@@ -102,6 +110,17 @@ try
         .All(x => x.GetProperty("entryOpensAt").ValueKind == JsonValueKind.Null &&
             x.GetProperty("entryClosesAt").ValueKind == JsonValueKind.Null &&
             x.GetProperty("resultsDate").ValueKind == JsonValueKind.Null), "other races have no entry dates");
+    foreach (var (id, month) in new[] { ("tri-chelanathon", 9), ("run-monterrey-marathon", 12) })
+    {
+        var item = await client.GetFromJsonAsync<JsonElement>($"/api/races/{id}");
+        Check(item.GetProperty("nextDate").ValueKind == JsonValueKind.Null &&
+            item.GetProperty("typicalMonth").GetInt32() == month, $"month-only race {id}");
+    }
+    foreach (var (id, date) in new[] { ("run-eugene-marathon", "2026-09-01"), ("tri-703-victoria", "2026-08-27") })
+    {
+        var item = await client.GetFromJsonAsync<JsonElement>($"/api/races/{id}");
+        Check(item.GetProperty("entryOpensAt").GetString()?[..10] == date, $"entry opening for {id}");
+    }
     Check(all.Count(x => x.GetProperty("entryType").GetString() == "ballot") == 10, "ballot and lottery mapping");
     Check(all.Count(x => x.GetProperty("nextEndDate").ValueKind != JsonValueKind.Null) == 5, "end date count");
     var expectedEndDates = new Dictionary<string, string>
@@ -119,7 +138,7 @@ try
         .GetProperty("nextDate").GetString() == "2026-12-02" &&
         all.Single(x => x.GetProperty("id").GetString() == "hyrox-paris")
         .GetProperty("nextDate").GetString() == "2026-12-12", "2026 HYROX dates");
-    Check((await GetArray("/api/races?discipline=run")).Length == 14, "run count");
+    Check((await GetArray("/api/races?discipline=run")).Length == 19, "run count");
     var featured = await GetArray("/api/races?featured=true");
     Check(featured.Length == 10 && featured.Select(x => x.GetProperty("featuredRank").GetInt32())
         .SequenceEqual(Enumerable.Range(1, 10)), "featured order");
@@ -153,7 +172,7 @@ try
     {
         try
         {
-            await RaceCatalogImport.RunAsync(["--verify-dev-catalog"], invalid);
+            await RaceCatalogImport.RunAsync(["--insert-missing-races"], invalid);
             throw new Exception("Invalid catalog accepted.");
         }
         catch (InvalidOperationException)

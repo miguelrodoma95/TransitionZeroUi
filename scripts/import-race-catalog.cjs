@@ -4,12 +4,15 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 
 const majorWindows = require('./major-entry-windows.json');
+const verifiedRaces = require('./verified-races-2026-12-03.json');
 const updateMajors = process.argv.includes('--update-majors');
-if (updateMajors) {
+const insertMissing = process.argv.includes('--insert-missing');
+if (updateMajors && insertMissing) throw new Error('Choose only one update mode.');
+if (updateMajors || insertMissing) {
   const root = path.resolve(__dirname, '..');
   const result = spawnSync('dotnet', ['run', '--project', path.join(root, 'api', 'TransitionZero.Api'),
-    '--configuration', 'Release', '--no-launch-profile', '--', '--update-major-windows'], {
-    cwd: root, input: JSON.stringify(majorWindows), stdio: ['pipe', 'inherit', 'inherit'],
+    '--configuration', 'Release', '--no-launch-profile', '--', updateMajors ? '--update-major-windows' : '--insert-missing-races'], {
+    cwd: root, input: JSON.stringify(updateMajors ? majorWindows : verifiedRaces), stdio: ['pipe', 'inherit', 'inherit'],
     env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development' }
   });
   if (result.error) throw result.error;
@@ -71,9 +74,12 @@ for (const [entryType, expected] of Object.entries({ open: 59, ballot: 10, 'qual
 if (races.length !== 74 || count(r => r.nextDate !== null) !== 52 ||
     count(r => r.featuredRank !== null) !== 10 || count(r => r.nextEndDate !== null) !== 5)
   throw new Error('Seed counts do not match the expected catalog.');
+if (verifiedRaces.length !== 11 || new Set([...races, ...verifiedRaces].map(r => r.id)).size !== 85)
+  throw new Error('Verified race IDs must be distinct from the original catalog.');
+races.push(...verifiedRaces);
 
 if (process.argv.includes('--validate-only')) {
-  console.log('Seed mapping validated: 74 races, 52 dates, 10 featured, 5 end dates.');
+  console.log('Seed mapping validated: 85 races, 61 dates, 10 featured, 5 end dates.');
   process.exit(0);
 }
 const root = path.resolve(__dirname, '..');

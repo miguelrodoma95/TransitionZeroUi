@@ -63,10 +63,31 @@ public static class RaceCatalogImport
         }
 
         var races = await JsonSerializer.DeserializeAsync<List<RaceEvent>>(Console.OpenStandardInput(),
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow })
             ?? throw new InvalidOperationException("Race import input is empty.");
-        if (races.Count != 74 || races.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != 74)
-            throw new InvalidOperationException("Race import must contain 74 distinct IDs.");
+        if (races.Count == 0 || races.Any(r => string.IsNullOrWhiteSpace(r.Id)) ||
+            races.Select(r => r.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != races.Count)
+            throw new InvalidOperationException("Race import must contain distinct, nonempty IDs.");
+        if (args.Contains("--insert-missing-races"))
+        {
+            var inserted = 0;
+            foreach (var race in races)
+            {
+                if (await db.RaceEvents.AnyAsync(existing => existing.Id == race.Id))
+                {
+                    Console.WriteLine($"Skipped existing race: {race.Id}");
+                    continue;
+                }
+                db.RaceEvents.Add(race);
+                inserted++;
+            }
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            Console.WriteLine($"Inserted {inserted} races into tz-dev; skipped {races.Count - inserted} existing IDs.");
+            return;
+        }
+        if (races.Count != 85)
+            throw new InvalidOperationException("Race import must contain 85 distinct IDs.");
         if (await db.RaceEvents.AnyAsync())
             throw new InvalidOperationException("Refusing import: the race catalog is not empty.");
         db.RaceEvents.AddRange(races);
