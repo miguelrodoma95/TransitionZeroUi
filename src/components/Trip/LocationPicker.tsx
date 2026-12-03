@@ -8,8 +8,9 @@ export function pickedCoordinates(form: FormData): { latitude: number; longitude
   return { latitude: Number(form.get("latitude")), longitude: Number(form.get("longitude")) };
 }
 
-export function LocationPicker({ tripId, id, name, label, initialValue, useAddress }: {
+export function LocationPicker({ tripId, id, name, label, initialValue, useAddress, onPick }: {
   tripId: string; id: string; name: string; label: string; initialValue?: string | null; useAddress?: boolean;
+  onPick?: (candidate: PlaceCandidate | null) => void;
 }) {
   const styles = useTripStyles();
   const [value, setValue] = useState(initialValue ?? "");
@@ -40,6 +41,7 @@ export function LocationPicker({ tripId, id, name, label, initialValue, useAddre
   const choose = (candidate: PlaceCandidate) => {
     setValue((useAddress ? candidate.address : candidate.name || candidate.address) ?? "");
     setPicked(candidate); setQuery(""); setCandidates([]); setOpen(false);
+    onPick?.(candidate);
   };
   const visible = open && candidates.length > 0;
   return <div className={styles.field} onBlur={(event) => {
@@ -49,7 +51,7 @@ export function LocationPicker({ tripId, id, name, label, initialValue, useAddre
     <div className={styles.locationPicker}>
       <input id={id} name={name} value={value} role="combobox" aria-autocomplete="list"
         aria-expanded={visible} aria-controls={listId} autoComplete="off"
-        onChange={(event) => { setValue(event.target.value); setPicked(null); setCandidates([]); setQuery(event.target.value); }}
+        onChange={(event) => { setValue(event.target.value); setPicked(null); onPick?.(null); setCandidates([]); setQuery(event.target.value); }}
         onFocus={() => { if (candidates.length) setOpen(true); }}
         onKeyDown={(event) => {
           if (event.key === "Escape") setOpen(false);
