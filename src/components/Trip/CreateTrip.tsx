@@ -59,8 +59,8 @@ export function CreateTrip() {
 
   const enterManual = () => {
     setManual(true);
-    setName(""); setRaceName(""); setCity(""); setRaceDate(""); setArrive(""); setDepart("");
-    setNameEdited(false); setArriveEdited(false); setDepartEdited(false); setError("");
+    setName(""); setRaceName(""); setCity(""); setRaceDate("");
+    setNameEdited(false); setError("");
   };
   const updateManualName = (nextRace: string, nextCity: string) => {
     if (!nameEdited) setName(nextRace && nextCity ? `${nextRace} — ${nextCity}` : "");
@@ -117,11 +117,15 @@ export function CreateTrip() {
                 </div>
               </div> : race && <>
                 <div className={styles.race}>
-                  <Link to="/races" className={styles.changeRace}>Change race</Link>
                   {race.series !== null && <span className={styles.raceEyebrow}>{race.series}</span>}
                   <h2 className={styles.raceName}>{race.name}</h2>
                   <p className={styles.meta}>{race.city}, {race.country} · {race.distanceLabel}</p>
                   <div className={styles.dateLine}>{race.nextDate ? <span className={styles.exact}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span> : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}<span className={styles.openPill}>Entries open</span></div>
+                  <div className={styles.raceFooter}>
+                    <span>Wrong race?</span>
+                    <Link to="/races" className={styles.changeRace}>Change race</Link>
+                    <button type="button" className={styles.changeRace} onClick={enterManual}>or enter details manually</button>
+                  </div>
                 </div>
               </>}
               <div className={styles.fields}>
@@ -143,7 +147,6 @@ export function CreateTrip() {
                 {error && <p className={styles.error} role="alert">{error}</p>}
                 <div className={styles.actions}>
                   <button className={styles.button} type="submit" disabled={submitting}>{submitting ? "Creating trip..." : "Create trip"}</button>
-                  {!manual && <button type="button" className={styles.manualLink} onClick={enterManual}>Race not in the catalog? Enter it manually instead</button>}
                 </div>
               </div>
             </form>}
