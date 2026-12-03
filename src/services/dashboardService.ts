@@ -5,7 +5,7 @@ import type { Trip } from "./tripsService";
 export interface DashboardData {
   nextTrip: Trip | null;
   upcomingTrips: Trip[];
-  comingUp: { date: string; kind: "race-day" | "cancellation"; label: string; tripId: string }[];
+  comingUp: { date: string; kind: "cancellation"; label: string; tripId: string }[];
   tracker: { count: number; nextEntryName: string; nextEntryStatus: TrackerStatus } | null;
 }
 
