@@ -1015,8 +1015,13 @@ try
             var cancelled = NewTrip(owner, "Inactive", today.AddDays(1), today, "cancelled");
             var otherTrip = NewTrip(other, "Other user's race", today, today);
             db.Trips.AddRange(later, earlier, monthOnly, cancelled, otherTrip);
+            await db.SaveChangesAsync();
+            var racesWithoutDeadlines = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
+            Check(racesWithoutDeadlines.GetProperty("comingUp").GetArrayLength() == 0,
+                "race dates alone do not create dashboard deadlines");
             db.Lodgings.AddRange(
                 NewLodging(earlier, "Hotel", today.AddDays(2)),
+                NewLodging(later, "Later hotel", today.AddDays(7)),
                 NewLodging(earlier, "Expired hotel", today.AddDays(-1)),
                 NewLodging(past, "Past trip hotel", today),
                 NewLodging(cancelled, "Inactive hotel", today),
@@ -1033,15 +1038,15 @@ try
             Check(upcoming.Select(t => t.GetProperty("id").GetGuid()).SequenceEqual(new[] { monthOnly.Id, later.Id }),
                 "remaining upcoming trips ordered by race or arrival and owner scoped");
             var deadlines = dashboard.GetProperty("comingUp").EnumerateArray().ToArray();
-            Check(deadlines.Length == 3 && deadlines.Select(d => d.GetProperty("date").GetString()).SequenceEqual(
-                new[] { today.AddDays(2).ToString("yyyy-MM-dd"), today.AddDays(5).ToString("yyyy-MM-dd"), today.AddDays(20).ToString("yyyy-MM-dd") }),
-                "deadlines sorted and filtered");
+            Check(deadlines.Length == 2 && deadlines.Select(d => d.GetProperty("date").GetString()).SequenceEqual(
+                new[] { today.AddDays(2).ToString("yyyy-MM-dd"), today.AddDays(7).ToString("yyyy-MM-dd") }),
+                "cancellation deadlines sorted and filtered without race dates");
             Check(deadlines[0].GetProperty("kind").GetString() == "cancellation" &&
                 deadlines[0].GetProperty("label").GetString() == "Hotel — free cancellation ends" &&
                 deadlines[0].GetProperty("tripId").GetGuid() == earlier.Id &&
-                deadlines[1].GetProperty("kind").GetString() == "race-day" &&
-                deadlines[1].GetProperty("label").GetString() == "Earlier race — race day" &&
-                deadlines[1].GetProperty("tripId").GetGuid() == earlier.Id, "deadline kinds labels and trip IDs");
+                deadlines[1].GetProperty("kind").GetString() == "cancellation" &&
+                deadlines[1].GetProperty("label").GetString() == "Later hotel — free cancellation ends" &&
+                deadlines[1].GetProperty("tripId").GetGuid() == later.Id, "deadline kinds labels and trip IDs");
             Check(deadlines.All(d => d.GetProperty("tripId").GetGuid() != monthOnly.Id &&
                 d.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(new[] { "date", "kind", "label", "tripId" }.Order())),
                 "month-only race has no race day and deadlines have exact shape");

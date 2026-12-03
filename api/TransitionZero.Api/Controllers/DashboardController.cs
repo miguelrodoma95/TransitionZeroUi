@@ -30,10 +30,8 @@ public sealed class DashboardController(AppDbContext db) : ControllerBase
                 (l.Trip.RaceStartDate ?? l.Trip.ArriveDate) >= today &&
                 l.FreeCancellationUntil != null && l.FreeCancellationUntil >= today)
             .ToListAsync(ct);
-        var comingUp = trips.Where(t => t.RaceStartDate.HasValue)
-            .Select(t => new DashboardDeadline(t.RaceStartDate!.Value, "race-day", $"{t.RaceName} — race day", t.Id))
-            .Concat(lodgings.Select(l => new DashboardDeadline(l.FreeCancellationUntil!.Value, "cancellation",
-                $"{l.Name} — free cancellation ends", l.TripId)))
+        var comingUp = lodgings.Select(l => new DashboardDeadline(l.FreeCancellationUntil!.Value, "cancellation",
+                $"{l.Name} — free cancellation ends", l.TripId))
             .OrderBy(d => d.Date).Take(5).ToList();
 
         var entries = await db.TrackerEntries.AsNoTracking().Include(e => e.Race)
