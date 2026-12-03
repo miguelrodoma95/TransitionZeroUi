@@ -47,6 +47,17 @@ To type-check and build the frontend:
 npm run build
 ```
 
+The browser stores the Identity access and refresh tokens and their access-token
+expiry in local storage. It refreshes near expiry or after an authenticated 401,
+and prompts for sign-in if the refresh token is rejected. Identity's default
+one-hour access-token and 14-day refresh-token lifetimes are unchanged.
+
+Run the focused session tests with:
+
+```powershell
+node --test scripts\auth-session.test.mjs
+```
+
 ## 4. Backend local configuration
 
 The API reads `ConnectionStrings:DefaultConnection` from .NET configuration. The checked-in `appsettings.json` intentionally leaves it empty. Use the API project's User Secrets, not a committed file. User Secrets are stored unencrypted on your machine.

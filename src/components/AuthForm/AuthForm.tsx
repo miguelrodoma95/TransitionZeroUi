@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { ArrowRight, Check, Circle, CircleCheck, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { EmailNotConfirmedError, login, register, resendConfirmation, getAuthErrorMessage } from "../../services/authService";
+import { EmailNotConfirmedError, InvalidCredentialsError, login, register, resendConfirmation, getAuthErrorMessage } from "../../services/authService";
 import type { AuthMode } from "../../types";
 import type { FormEvent } from "react";
 import { useAuthFormStyles } from "./AuthForm.styles";
@@ -69,7 +69,7 @@ export function AuthForm({ mode, onAuthenticated }: AuthFormProps) {
         setPhase("confirm-email");
         setError("");
       } else {
-        setError(getAuthErrorMessage(submitError));
+        setError(submitError instanceof InvalidCredentialsError ? submitError.message : getAuthErrorMessage(submitError));
         setInvalidField(null);
       }
     } finally {
@@ -143,6 +143,10 @@ export function AuthForm({ mode, onAuthenticated }: AuthFormProps) {
         <Link aria-current={!isSignUp ? "page" : undefined} className={mergeClasses(styles.tab, !isSignUp && styles.tabActive)} to="/sign-in">Sign in</Link>
         <Link aria-current={isSignUp ? "page" : undefined} className={mergeClasses(styles.tab, isSignUp && styles.tabActive)} to="/sign-up">Create account</Link>
       </nav>
+
+      {!isSignUp && location.state?.sessionExpired === true && (
+        <p role="status">Your session expired. Sign in again to continue.</p>
+      )}
 
       <form className={styles.authForm} onSubmit={submit} noValidate>
         <label htmlFor="email">Email address</label>

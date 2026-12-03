@@ -14,7 +14,7 @@ import { RaceTracker } from "../components/RaceTracker/RaceTracker";
 import { ProfilePage } from "../components/ProfilePage/ProfilePage";
 import type { RaceIntent } from "../components/RacePicker/RacePicker";
 import { getProfile, saveProfile, completeOnboarding } from "../services/profileService";
-import { AuthApiError, clearSession, getAuthErrorMessage, getSignedInEmail, logout } from "../services/authService";
+import { AuthApiError, clearSession, getSignedInEmail, logout, refreshIfNeeded, SESSION_EXPIRED_EVENT, SessionExpiredError } from "../services/authService";
 import { createTrackerEntry } from "../services/trackerService";
 import type { AthleteProfile } from "../types";
 import { useAppStyles, useGlobalStyles } from "./App.styles";
@@ -29,6 +29,28 @@ export default function App() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const handleExpired = () => {
+      setProfile(null);
+      setProfileError("");
+      setLoadingProfile(false);
+      navigate("/sign-in", { replace: true, state: { sessionExpired: true } });
+    };
+    const handleFocus = () => {
+      if (getSignedInEmail()) void refreshIfNeeded().catch((error: unknown) => {
+        if (!(error instanceof SessionExpiredError)) {
+          console.error("Could not refresh the session.", error);
+        }
+      });
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [navigate]);
+
+  useEffect(() => {
     if (!getSignedInEmail()) return;
     let active = true;
     setLoadingProfile(true);
@@ -36,7 +58,7 @@ export default function App() {
     getProfile().then((saved) => {
       if (active) setProfile(saved);
     }).catch((error: unknown) => {
-      if (active) setProfileError(getAuthErrorMessage(error));
+      if (active && !(error instanceof SessionExpiredError)) setProfileError("We couldn't load your profile. Please try again.");
     }).finally(() => {
       if (active) setLoadingProfile(false);
     });
@@ -44,9 +66,16 @@ export default function App() {
   }, [retry]);
 
   const handleAuthenticated = async (_email: string) => {
-    const saved = await getProfile();
-    setProfile(saved);
+    setLoadingProfile(true);
     navigate("/dashboard");
+    try {
+      const saved = await getProfile();
+      setProfile(saved);
+    } catch (error) {
+      if (!(error instanceof SessionExpiredError)) setProfileError("We couldn't load your profile. Please try again.");
+    } finally {
+      setLoadingProfile(false);
+    }
   };
 
   const handleAccountDeleted = () => {
