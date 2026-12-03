@@ -42,7 +42,7 @@ export function RaceTracker() {
   return <div className={styles.page}><main className={styles.content}>
     <p className={styles.eyebrow}>RACE TRACKER</p>
     <h1 className={styles.title}>Keep track of your <em>races.</em></h1>
-    <p className={styles.subtitle}>Follow your entries and plan the trip when you're ready.</p>
+    <p className={styles.subtitle}>Track races you're watching or entering. Once you've entered a race, you can plan its trip while you wait for the result.</p>
     {loading ? <p role="status">Loading your tracker...</p>
       : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
       : entries.length === 0 ? <div className={styles.empty}><p>You're not tracking any races yet.</p><Link className={styles.button} to="/races">Find a race to track</Link></div>
