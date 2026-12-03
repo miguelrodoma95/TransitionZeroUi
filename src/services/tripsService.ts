@@ -17,6 +17,7 @@ export interface Trip {
   departDate: string;
   result: TripResult | null;
   finishTime: string | null;
+  resultPromptDismissedAt: string | null;
 }
 
 type TripSource = { raceId: string } | { trackerEntryId: string } | {
@@ -49,4 +50,8 @@ export function recordResult(id: string, result: TripResult | null, finishTime: 
   return request<Trip>(`/api/trips/${encodeURIComponent(id)}/result`, {
     method: "PATCH", body: JSON.stringify({ result, finishTime }),
   }, true);
+}
+
+export function dismissResultPrompt(id: string): Promise<void> {
+  return request<void>(`/api/trips/${encodeURIComponent(id)}/result-prompt/dismiss`, { method: "POST" }, true);
 }

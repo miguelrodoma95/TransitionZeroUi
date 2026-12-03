@@ -151,6 +151,19 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("{id:guid}/result-prompt/dismiss")]
+    public async Task<IActionResult> DismissResultPrompt(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var trips = db.Trips.Where(t => t.Id == id && t.UserId == userId);
+        var dismissedAt = DateTimeOffset.UtcNow;
+        var updated = await trips.Where(t => t.ResultPromptDismissedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.ResultPromptDismissedAt, dismissedAt), cancellationToken);
+        if (updated == 0 && !await trips.AnyAsync(cancellationToken)) return NotFound();
+        return NoContent();
+    }
+
     [HttpPatch("{id:guid}/result")]
     public async Task<ActionResult<TripResponse>> RecordResult(Guid id, RecordTripResultRequest request, CancellationToken cancellationToken)
     {
@@ -180,7 +193,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     internal static TripResponse ToResponse(Trip trip) =>
         new(trip.Id, trip.RaceId, trip.TrackerEntryId, trip.Status, trip.Name, trip.RaceName,
             trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate,
-            trip.Result, trip.FinishTime);
+            trip.Result, trip.FinishTime, trip.ResultPromptDismissedAt);
 }
 
 public sealed record CreateTripRequest(string? RaceId, Guid? TrackerEntryId, ManualRaceRequest? ManualRace,
@@ -202,4 +215,4 @@ public sealed class UpdateTripRequest
 public sealed record RecordTripResultRequest(string? Result, string? FinishTime);
 public sealed record TripResponse(Guid Id, string? RaceId, Guid? TrackerEntryId, string Status, string Name,
     string RaceName, string City, string? Country, DateOnly? RaceStartDate, DateOnly? RaceEndDate,
-    DateOnly ArriveDate, DateOnly DepartDate, string? Result, string? FinishTime);
+    DateOnly ArriveDate, DateOnly DepartDate, string? Result, string? FinishTime, DateTimeOffset? ResultPromptDismissedAt);
