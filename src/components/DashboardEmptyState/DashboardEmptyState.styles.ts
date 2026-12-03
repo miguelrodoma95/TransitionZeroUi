@@ -1,4 +1,5 @@
 import { makeStyles } from "@fluentui/react-components";
+import { dashboardHeroBackground } from "../Dashboard/Dashboard.styles";
 
 const ink = "#0f172a";
 const slate = "#475569";
@@ -140,18 +141,13 @@ export const useDashboardEmptyStateStyles = makeStyles({
   },
   hero: {
     position: "relative",
-    minHeight: "294px",
     display: "flex",
     alignItems: "center",
     overflow: "hidden",
     borderRadius: "12px",
     color: "#f8faf7",
-    backgroundColor: deepNavy,
-    "@media (max-width: 760px)": {
-      minHeight: "350px",
-    },
+    backgroundColor: dashboardHeroBackground,
     "@media (max-width: 500px)": {
-      minHeight: "370px",
       alignItems: "flex-start",
     },
   },
