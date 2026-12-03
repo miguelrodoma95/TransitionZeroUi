@@ -109,22 +109,18 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
 
   return <article className={styles.row}>
     <div className={styles.rowMain}>
-      <div>
+      <div className={styles.raceInfo}>
         <h2 className={styles.raceName}>{entry.raceName}</h2>
         <p className={styles.meta}>{entry.city}, {entry.country}</p>
         <RaceDateLine startDate={entry.raceStartDate} endDate={entry.raceEndDate} typicalMonth={entry.typicalMonth} entryType={entry.entryType} />
       </div>
-      <div className={styles.actions}>
-        <div className={styles.statusControl}>
-          <label className={styles.statusLabel}>Entry status
-            <select className={styles.select} value={entry.status} disabled={busy} aria-describedby={hint ? hintId : undefined} onChange={(event) => { void changeStatus(event.target.value as TrackerStatus); }}>
-              {Object.entries(TRACKER_STATUS_LABELS).map(([status, label]) =>
-                <option key={status} value={status}>{label}</option>)}
-            </select>
-          </label>
-          {hint && <p className={styles.statusDetail} id={hintId}>{hint}</p>}
-          {entry.linkedTripId && entry.linkedTripStatus && <p className={styles.statusDetail}>Trip: {entry.linkedTripStatus === "ballot-pending" ? "Ballot pending" : "Planning"}</p>}
-        </div>
+      <div className={styles.rowActions}>
+        <label className={styles.statusLabel}>Entry status
+          <select className={styles.select} value={entry.status} disabled={busy} aria-describedby={hint ? hintId : undefined} onChange={(event) => { void changeStatus(event.target.value as TrackerStatus); }}>
+            {Object.entries(TRACKER_STATUS_LABELS).map(([status, label]) =>
+              <option key={status} value={status}>{label}</option>)}
+          </select>
+        </label>
         {entry.linkedTripId ? <Link className={styles.button} to={`/trips/${encodeURIComponent(entry.linkedTripId)}`}>Open trip</Link>
           : (entry.status === "entered" || entry.status === "got-in") && <button className={styles.button} type="button" disabled={busy} onClick={() => {
             if (entry.raceStartDate) void create(); else setShowDates(true);
@@ -132,6 +128,10 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
         {!confirmDelete && <button className={mergeClasses(styles.link, styles.delete)} type="button" disabled={busy} onClick={() => { setConfirmDelete(true); setError(""); }}>Remove</button>}
       </div>
     </div>
+    {(hint || (entry.linkedTripId && entry.linkedTripStatus)) && <div className={styles.statusNotes}>
+      {hint && <p className={styles.statusDetail} id={hintId}>{hint}</p>}
+      {entry.linkedTripId && entry.linkedTripStatus && <p className={styles.statusDetail}>Trip: {entry.linkedTripStatus === "ballot-pending" ? "Ballot pending" : "Planning"}</p>}
+    </div>}
     {showDates && !entry.linkedTripId && <form className={styles.dates} onSubmit={submitDates}>
       <span>Race date to be confirmed — pick your travel dates.</span>
       <label>Arrive<input type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></label>
