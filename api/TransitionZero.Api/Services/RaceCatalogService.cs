@@ -7,7 +7,7 @@ namespace TransitionZero.Api.Services;
 public sealed record RaceEventResponse(
     string Id, string Name, string Discipline, string? Series, string City, string Country,
     string DistanceLabel, string EntryType, DateOnly? NextDate, DateOnly? NextEndDate,
-    int TypicalMonth, DateTimeOffset? EntryOpensAt, DateTimeOffset? EntryClosesAt,
+    int TypicalMonth, DateTimeOffset? EntryOpensAt, DateTimeOffset? EntryClosesAt, DateOnly? ResultsDate,
     string? OfficialUrl, int? FeaturedRank);
 
 public interface IRaceCatalogService
@@ -21,7 +21,7 @@ public sealed class RaceCatalogService(AppDbContext db) : IRaceCatalogService
     private static readonly System.Linq.Expressions.Expression<Func<RaceEvent, RaceEventResponse>> Projection =
         race => new RaceEventResponse(race.Id, race.Name, race.Discipline, race.Series,
             race.City, race.Country, race.DistanceLabel, race.EntryType, race.NextDate,
-            race.NextEndDate, race.TypicalMonth, race.EntryOpensAt, race.EntryClosesAt,
+            race.NextEndDate, race.TypicalMonth, race.EntryOpensAt, race.EntryClosesAt, race.ResultsDate,
             race.OfficialUrl, race.FeaturedRank);
 
     public async Task<List<RaceEventResponse>> GetAllAsync(string? discipline, string? query, bool featured, CancellationToken cancellationToken)

@@ -22,6 +22,9 @@ export interface TrackerEntry {
   raceStartDate: string | null;
   raceEndDate: string | null;
   typicalMonth: number;
+  entryOpensAt: string | null;
+  entryClosesAt: string | null;
+  resultsDate: string | null;
   linkedTripId: string | null;
   linkedTripStatus: "planning" | "ballot-pending" | null;
   creationOrder: number;

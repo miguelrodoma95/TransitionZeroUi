@@ -1,0 +1,9 @@
+[
+  { "id": "run-london-marathon", "entryOpensAt": "2026-04-24T00:00:00+00:00", "entryClosesAt": "2026-05-01T00:00:00+00:00", "resultsDate": "2026-07-09", "lastVerified": "2026-12-03" },
+  { "id": "run-tokyo-marathon", "entryOpensAt": "2026-08-14T00:00:00+00:00", "entryClosesAt": "2026-08-28T00:00:00+00:00", "resultsDate": "2026-09-18", "lastVerified": "2026-12-03" },
+  { "id": "run-boston-marathon", "entryOpensAt": "2026-09-14T00:00:00+00:00", "entryClosesAt": "2026-09-18T00:00:00+00:00", "resultsDate": null, "lastVerified": "2026-12-03" },
+  { "id": "run-sydney-marathon", "entryOpensAt": "2026-09-29T00:00:00+00:00", "entryClosesAt": "2026-10-19T00:00:00+00:00", "resultsDate": "2026-11-03", "lastVerified": "2026-12-03" },
+  { "id": "run-berlin-marathon", "entryOpensAt": "2026-10-01T00:00:00+00:00", "entryClosesAt": "2026-11-12T00:00:00+00:00", "resultsDate": "2026-12-03", "lastVerified": "2026-12-03" },
+  { "id": "run-chicago-marathon", "entryOpensAt": "2026-10-08T00:00:00+00:00", "entryClosesAt": "2026-10-29T00:00:00+00:00", "resultsDate": "2026-12-08", "lastVerified": "2026-12-03" },
+  { "id": "run-nyc-marathon", "entryOpensAt": null, "entryClosesAt": null, "resultsDate": null, "lastVerified": "2026-12-03" }
+]

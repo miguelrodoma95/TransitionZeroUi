@@ -79,9 +79,29 @@ try
     var all = await GetArray("/api/races");
     Check(all.Length == 74, "total count");
     Check(all.Count(x => x.GetProperty("nextDate").ValueKind != JsonValueKind.Null) == 52, "dated count");
-    Check(all.All(x => x.GetProperty("entryOpensAt").ValueKind == JsonValueKind.Null &&
-        x.GetProperty("entryClosesAt").ValueKind == JsonValueKind.Null &&
-        x.GetProperty("officialUrl").ValueKind == JsonValueKind.Null), "unset entry details");
+    Check(all.All(x => x.GetProperty("officialUrl").ValueKind == JsonValueKind.Null), "unset official URLs");
+    var expectedWindows = new Dictionary<string, (string? opens, string? closes, string? results)>
+    {
+        ["run-london-marathon"] = ("2026-04-24", "2026-05-01", "2026-07-09"),
+        ["run-tokyo-marathon"] = ("2026-08-14", "2026-08-28", "2026-09-18"),
+        ["run-boston-marathon"] = ("2026-09-14", "2026-09-18", null),
+        ["run-sydney-marathon"] = ("2026-09-29", "2026-10-19", "2026-11-03"),
+        ["run-berlin-marathon"] = ("2026-10-01", "2026-11-12", "2026-12-03"),
+        ["run-chicago-marathon"] = ("2026-10-08", "2026-10-29", "2026-12-08"),
+        ["run-nyc-marathon"] = (null, null, null),
+        ["run-paris-marathon"] = (null, null, null)
+    };
+    foreach (var (id, expected) in expectedWindows)
+    {
+        var item = all.Single(x => x.GetProperty("id").GetString() == id);
+        Check(item.GetProperty("entryOpensAt").GetString()?[..10] == expected.opens &&
+            item.GetProperty("entryClosesAt").GetString()?[..10] == expected.closes &&
+            item.GetProperty("resultsDate").GetString() == expected.results, $"entry window and results for {id}");
+    }
+    Check(all.Where(x => !expectedWindows.ContainsKey(x.GetProperty("id").GetString()!))
+        .All(x => x.GetProperty("entryOpensAt").ValueKind == JsonValueKind.Null &&
+            x.GetProperty("entryClosesAt").ValueKind == JsonValueKind.Null &&
+            x.GetProperty("resultsDate").ValueKind == JsonValueKind.Null), "other races have no entry dates");
     Check(all.Count(x => x.GetProperty("entryType").GetString() == "ballot") == 10, "ballot and lottery mapping");
     Check(all.Count(x => x.GetProperty("nextEndDate").ValueKind != JsonValueKind.Null) == 5, "end date count");
     var expectedEndDates = new Dictionary<string, string>
@@ -116,7 +136,7 @@ try
     var race = await client.GetFromJsonAsync<JsonElement>("/api/races/run-london-marathon");
     string[] fields = ["id", "name", "discipline", "series", "city", "country", "distanceLabel",
         "entryType", "nextDate", "nextEndDate", "typicalMonth", "entryOpensAt",
-        "entryClosesAt", "officialUrl", "featuredRank"];
+        "entryClosesAt", "resultsDate", "officialUrl", "featuredRank"];
     Check(race.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(fields.Order()), "exact contract");
     Check(race.GetProperty("nextDate").GetString() == "2027-04-24" &&
         race.GetProperty("nextEndDate").GetString() == "2027-04-25", "London dates");
@@ -1225,7 +1245,8 @@ try
             var ballot = await CreateEntry("run-london-marathon");
             var ballotId = ballot.GetProperty("id").GetGuid();
             string[] trackerFields = ["id", "raceId", "status", "raceName", "discipline", "city", "country",
-                "entryType", "raceStartDate", "raceEndDate", "typicalMonth", "linkedTripId", "linkedTripStatus", "creationOrder"];
+                "entryType", "raceStartDate", "raceEndDate", "typicalMonth", "entryOpensAt", "entryClosesAt",
+                "resultsDate", "linkedTripId", "linkedTripStatus", "creationOrder"];
             Check(ballot.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(trackerFields.Order()), "tracker DTO shape");
             Check(ballot.GetProperty("raceId").GetString() == "run-london-marathon" &&
                 ballot.GetProperty("status").GetString() == "watching" &&
@@ -1240,6 +1261,9 @@ try
             };
             Check(snapshotFields.All(pair => ballot.GetProperty(pair.entry).ToString() == ballotRace.GetProperty(pair.race).ToString()),
                 "tracker snapshots match catalog");
+            string[] liveFields = ["entryOpensAt", "entryClosesAt", "resultsDate"];
+            Check(liveFields.All(field => ballot.GetProperty(field).ToString() == ballotRace.GetProperty(field).ToString()),
+                "created tracker entry carries catalog entry dates");
             db.ChangeTracker.Clear();
             var stored = await db.TrackerEntries.SingleAsync(e => e.Id == ballotId);
             Check(stored.UserId == owner && stored.RaceId == "run-london-marathon" && stored.Status == "watching", "tracker owner and status persisted");
@@ -1258,6 +1282,42 @@ try
             Check((await client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "run-london-marathon" })).StatusCode == HttpStatusCode.Conflict, "duplicate tracker race");
             var open = await CreateEntry("hyrox-chicago");
             Check(open.GetProperty("entryType").GetString() == "open", "open race can be tracked");
+            Check(liveFields.All(field => open.GetProperty(field).ValueKind == JsonValueKind.Null),
+                "tracker entry without catalog dates returns nulls");
+            var liveRace = new RaceEvent
+            {
+                Id = $"tracker-window-test-{Guid.NewGuid():N}", Name = "Tracker window test", Discipline = "run",
+                City = "Test", Country = "Test", DistanceLabel = "Test", EntryType = "ballot",
+                TypicalMonth = 1, Source = "test", LastVerified = new DateOnly(2026, 12, 3)
+            };
+            db.RaceEvents.Add(liveRace);
+            await db.SaveChangesAsync();
+            try
+            {
+                var liveEntry = await CreateEntry(liveRace.Id);
+                var liveId = liveEntry.GetProperty("id").GetGuid();
+                liveRace.EntryOpensAt = DateTimeOffset.Parse("2026-10-08T00:00:00+00:00");
+                liveRace.EntryClosesAt = DateTimeOffset.Parse("2026-10-29T00:00:00+00:00");
+                liveRace.ResultsDate = new DateOnly(2026, 12, 8);
+                await db.SaveChangesAsync();
+                var liveList = (await GetArray("/api/tracker-entries")).Single(e => e.GetProperty("id").GetGuid() == liveId);
+                Check(liveList.GetProperty("entryOpensAt").GetString()![..10] == "2026-10-08" &&
+                    liveList.GetProperty("entryClosesAt").GetString()![..10] == "2026-10-29" &&
+                    liveList.GetProperty("resultsDate").GetString() == "2026-12-08", "tracker list reads updated catalog dates");
+                var livePatch = await SetStatus(liveId, "entered");
+                Check(liveFields.All(field => livePatch.GetProperty(field).ToString() == liveList.GetProperty(field).ToString()),
+                    "tracker update reads catalog dates");
+                Check((await client.DeleteAsync($"/api/tracker-entries/{liveId}")).StatusCode == HttpStatusCode.NoContent,
+                    "delete live window tracker fixture");
+            }
+            finally
+            {
+                db.ChangeTracker.Clear();
+                db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(e => e.RaceId == liveRace.Id).ToListAsync());
+                await db.SaveChangesAsync();
+                db.RaceEvents.Remove(await db.RaceEvents.SingleAsync(r => r.Id == liveRace.Id));
+                await db.SaveChangesAsync();
+            }
             var duplicates = await Task.WhenAll(
                 client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "hyrox-paris" }),
                 client.PostAsJsonAsync("/api/tracker-entries", new { raceId = "hyrox-paris" }));

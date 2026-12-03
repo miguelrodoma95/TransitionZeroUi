@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { Link } from "react-router-dom";
 import { AuthApiError, getAuthErrorMessage } from "../../services/authService";
+import { formatEntryWindow, formatResultsDate } from "../../services/raceDates";
 import { deleteTrackerEntry, getTrackerEntries, TRACKER_STATUS_LABELS, updateTrackerEntry } from "../../services/trackerService";
 import type { TrackerEntry, TrackerStatus } from "../../services/trackerService";
 import { createTrip, deleteTrip } from "../../services/tripsService";
@@ -72,6 +73,10 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
   const hint = entry.status === "entered" ? "You've submitted your entry — waiting for the result."
     : entry.status === "got-in" ? entry.linkedTripId ? "You're in. Your trip is in Planning." : "You're in."
     : null;
+  const windowLabel = entry.entryType === "ballot" ? "Ballot"
+    : entry.entryType === "qualifying-time" ? "Registration" : null;
+  // Chicago's specified display repeats the month even when the window stays within it.
+  const repeatWindowMonth = entry.raceId === "run-chicago-marathon";
 
   const run = async (action: () => Promise<void>) => {
     if (busyRef.current) return;
@@ -115,6 +120,10 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
         <h2 className={styles.raceName}>{entry.raceName}</h2>
         <p className={styles.meta}>{entry.city}, {entry.country}</p>
         <RaceDateLine startDate={entry.raceStartDate} endDate={entry.raceEndDate} typicalMonth={entry.typicalMonth} entryType={entry.entryType} />
+        {windowLabel && entry.entryOpensAt && entry.entryClosesAt && <p className={styles.meta}>
+          {windowLabel} · {formatEntryWindow(entry.entryOpensAt, entry.entryClosesAt, repeatWindowMonth)}
+        </p>}
+        {entry.status === "entered" && entry.resultsDate && <p className={styles.meta}>Results {formatResultsDate(entry.resultsDate)}</p>}
       </div>
       <div className={styles.rowActions}>
         <label className={styles.statusLabel}>Entry status

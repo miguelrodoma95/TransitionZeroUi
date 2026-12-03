@@ -3,6 +3,20 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 
+const majorWindows = require('./major-entry-windows.json');
+const updateMajors = process.argv.includes('--update-majors');
+if (updateMajors) {
+  const root = path.resolve(__dirname, '..');
+  const result = spawnSync('dotnet', ['run', '--project', path.join(root, 'api', 'TransitionZero.Api'),
+    '--configuration', 'Release', '--no-launch-profile', '--', '--update-major-windows'], {
+    cwd: root, input: JSON.stringify(majorWindows), stdio: ['pipe', 'inherit', 'inherit'],
+    env: { ...process.env, ASPNETCORE_ENVIRONMENT: 'Development' }
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+  process.exit(0);
+}
+
 const seedPath = process.argv[2];
 if (!seedPath) throw new Error('Provide the path to transitionzero-race-catalog-seed.ts.');
 const source = fs.readFileSync(seedPath, 'utf8');
@@ -29,6 +43,9 @@ const endDates = {
   'bike-gran-fondo-worlds': '2027-08-24'
 };
 const disciplines = { run: 'run', triathlon: 'triathlon', hyrox: 'hyrox', bike: 'cycling', swim: 'swim' };
+const windowsById = new Map(majorWindows.map(({ id, ...values }) => [id, values]));
+if (windowsById.size !== 7 || majorWindows.some(r => !input.some(item => item.id === r.id)))
+  throw new Error('Major entry window seed IDs do not match the catalog.');
 const races = input.map(r => {
   if (!Object.hasOwn(disciplines, r.category) || !Object.hasOwn(entries, r.entry))
     throw new Error(`Unknown category or entry type for ${r.id}.`);
@@ -39,9 +56,9 @@ const races = input.map(r => {
     id: r.id, name: r.name, discipline: disciplines[r.category], series: r.series ?? null,
     city: r.city, country: r.country, distanceLabel: r.distanceLabel, entryType: entries[r.entry],
     nextDate: r.nextDate ?? null, nextEndDate: endDates[r.id] ?? null,
-    typicalMonth: r.typicalMonth, entryOpensAt: null, entryClosesAt: null, officialUrl: null,
+    typicalMonth: r.typicalMonth, entryOpensAt: null, entryClosesAt: null, resultsDate: null, officialUrl: null,
     featuredRank: ranks.includes(r.id) ? ranks.indexOf(r.id) + 1 : null,
-    source: r.source, lastVerified: r.lastVerified
+    source: r.source, lastVerified: r.lastVerified, ...windowsById.get(r.id)
   };
 });
 const count = (predicate) => races.filter(predicate).length;

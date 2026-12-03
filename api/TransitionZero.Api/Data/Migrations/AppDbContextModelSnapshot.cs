@@ -475,6 +475,9 @@ namespace TransitionZero.Api.Data.Migrations
                     b.Property<string>("OfficialUrl")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateOnly?>("ResultsDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Series")
                         .HasColumnType("nvarchar(max)");
 

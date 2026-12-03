@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +8,12 @@ namespace TransitionZero.Api.Data;
 
 public static class RaceCatalogImport
 {
+    private static readonly string[] MajorIds =
+    [
+        "run-london-marathon", "run-tokyo-marathon", "run-boston-marathon",
+        "run-sydney-marathon", "run-berlin-marathon", "run-chicago-marathon", "run-nyc-marathon"
+    ];
+
     public static async Task RunAsync(string[] args, string connectionString)
     {
         var catalogs = connectionString.Split(';')
@@ -21,12 +28,6 @@ public static class RaceCatalogImport
         if (args.Contains("--verify-dev-catalog"))
             return;
 
-        var races = await JsonSerializer.DeserializeAsync<List<RaceEvent>>(Console.OpenStandardInput(),
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new InvalidOperationException("Race import input is empty.");
-        if (races.Count != 74 || races.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != 74)
-            throw new InvalidOperationException("Race import must contain 74 distinct IDs.");
-
         var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connectionString).Options;
         await using var db = new AppDbContext(options);
         await db.Database.OpenConnectionAsync();
@@ -35,11 +36,51 @@ public static class RaceCatalogImport
         if ((string?)await command.ExecuteScalarAsync() != "tz-dev")
             throw new InvalidOperationException("Refusing import: connected database is not tz-dev.");
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (args.Contains("--update-major-windows"))
+        {
+            var updates = await JsonSerializer.DeserializeAsync<List<MajorWindow>>(Console.OpenStandardInput(),
+                new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow })
+                ?? throw new InvalidOperationException("Major window input is empty.");
+            if (updates.Count != MajorIds.Length ||
+                !updates.Select(update => update.Id).ToHashSet(StringComparer.Ordinal).SetEquals(MajorIds))
+                throw new InvalidOperationException("Major window input must contain exactly the seven approved race IDs.");
+            var racesToUpdate = await db.RaceEvents.Where(race => MajorIds.Contains(race.Id)).ToListAsync();
+            if (racesToUpdate.Count != MajorIds.Length ||
+                !racesToUpdate.Select(race => race.Id).ToHashSet(StringComparer.Ordinal).SetEquals(MajorIds))
+                throw new InvalidOperationException("The catalog must contain exactly the seven approved races.");
+            foreach (var update in updates)
+            {
+                var race = racesToUpdate.Single(race => race.Id == update.Id);
+                race.EntryOpensAt = update.EntryOpensAt;
+                race.EntryClosesAt = update.EntryClosesAt;
+                race.ResultsDate = update.ResultsDate;
+                race.LastVerified = update.LastVerified;
+            }
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            Console.WriteLine($"Updated windows for {updates.Count} races in tz-dev.");
+            return;
+        }
+
+        var races = await JsonSerializer.DeserializeAsync<List<RaceEvent>>(Console.OpenStandardInput(),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? throw new InvalidOperationException("Race import input is empty.");
+        if (races.Count != 74 || races.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != 74)
+            throw new InvalidOperationException("Race import must contain 74 distinct IDs.");
         if (await db.RaceEvents.AnyAsync())
             throw new InvalidOperationException("Refusing import: the race catalog is not empty.");
         db.RaceEvents.AddRange(races);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         Console.WriteLine($"Imported {races.Count} races into tz-dev.");
+    }
+
+    private sealed class MajorWindow
+    {
+        public required string Id { get; init; }
+        public required DateTimeOffset? EntryOpensAt { get; init; }
+        public required DateTimeOffset? EntryClosesAt { get; init; }
+        public required DateOnly? ResultsDate { get; init; }
+        public required DateOnly LastVerified { get; init; }
     }
 }
