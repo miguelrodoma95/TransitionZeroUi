@@ -16,7 +16,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be configured.");
 }
 
-if (args.Contains("--verify-dev-catalog") || args.Contains("--seed-races"))
+if (args.Contains("--verify-dev-catalog") || args.Contains("--seed-races") || args.Contains("--update-major-windows"))
 {
     await RaceCatalogImport.RunAsync(args, connectionString);
     return;

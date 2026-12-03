@@ -218,6 +218,14 @@ node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed
 
 The importer resolves the API's Development configuration, checks the catalog and connected database, and refuses a nonempty catalog. It does not run migrations or deploy. The schema migration contains no race data.
 
+The checked-in [major entry window seed](scripts/major-entry-windows.json) is applied by the original import mapping on top of the external catalog seed. Keep it with that seed when preparing the Phase 7 production catalog load. The seven rows were verified against official race pages on 2026-12-03; their dates are organizer-local calendar dates. After applying the nullable `AddRaceResultsDate` migration to `tz-dev` with the guard above, an authorized development update is:
+
+```powershell
+node scripts\import-race-catalog.cjs --update-majors
+```
+
+This idempotent update requires exactly the seven approved IDs, verifies both the configured and connected database are `tz-dev`, and changes only entry windows, results dates, and `lastVerified`. It does not update production. Production receives the schema through the Phase 7 idempotent migration script and the data through the catalog load.
+
 The HTTP integration checks use a test authentication scheme, not a real user login:
 
 ```powershell
