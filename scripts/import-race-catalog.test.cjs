@@ -4,6 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const windows = require('./major-entry-windows.json');
+const verified = require('./verified-races-2026-12-03.json');
 
 test('original catalog import mapping includes the checked-in major window seed', () => {
   const ids = [
@@ -30,6 +31,7 @@ test('original catalog import mapping includes the checked-in major window seed'
     require(name) {
       if (name === 'node:fs') return { readFileSync: () => source };
       if (name === './major-entry-windows.json') return windows;
+      if (name === './verified-races-2026-12-03.json') return verified;
       if (name === 'node:child_process') return { spawnSync: (_command, _args, options) => {
         imported = JSON.parse(options.input);
         return { status: 0 };
@@ -45,8 +47,31 @@ test('original catalog import mapping includes the checked-in major window seed'
       assert.equal(race[field], expected[field], `${expected.id}: ${field}`);
   }
   const paris = imported.find(item => item.id === 'run-paris-marathon');
+  assert.equal(imported.length, 85);
+  assert.deepEqual(imported.slice(74), verified);
   assert.equal(paris.entryOpensAt, null);
   assert.equal(paris.entryClosesAt, null);
   assert.equal(paris.resultsDate, null);
   assert.equal(paris.lastVerified, '2026-11-25');
+});
+
+test('insert-missing sends only the verified seed to the guarded API command', () => {
+  let command;
+  const script = fs.readFileSync(path.join(__dirname, 'import-race-catalog.cjs'), 'utf8');
+  assert.throws(() => vm.runInNewContext(script, {
+    __dirname,
+    require(name) {
+      if (name === 'node:child_process') return { spawnSync: (program, args, options) => {
+        command = { program, args, input: JSON.parse(options.input) };
+        return { status: 0 };
+      } };
+      return require(name);
+    },
+    process: { argv: ['node', 'import-race-catalog.cjs', '--insert-missing'], env: {},
+      exit: () => { throw new Error('exit'); } },
+    console
+  }), /exit/);
+  assert.equal(command.program, 'dotnet');
+  assert.equal(command.args.at(-1), '--insert-missing-races');
+  assert.deepEqual(command.input, verified);
 });

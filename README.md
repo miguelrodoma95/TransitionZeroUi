@@ -168,7 +168,7 @@ The API guard checks the resolved connection string, including environment-varia
      headers: { Authorization: `Bearer ${token}` }
    });
    if (!response.ok) throw new Error(`Race request failed: ${response.status}`);
-   console.log((await response.json()).length); // Expected: 74
+   console.log((await response.json()).length); // Expected: 85
    ```
 
 The expected count assumes the development catalog remains populated. ACS managed-domain sending is capped at 10 emails per hour; coordinate tests so you do not exhaust the limit.
@@ -216,7 +216,7 @@ node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed
 node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed.ts
 ```
 
-The importer resolves the API's Development configuration, checks the catalog and connected database, and refuses a nonempty catalog. It does not run migrations or deploy. The schema migration contains no race data.
+The importer resolves the API's Development configuration, checks the catalog and connected database, and refuses a nonempty catalog. It combines the external 74-race seed with the checked-in [11 verified races](scripts/verified-races-2026-12-03.json). It does not run migrations or deploy. The schema migration contains no race data.
 
 The checked-in [major entry window seed](scripts/major-entry-windows.json) is applied by the original import mapping on top of the external catalog seed. Keep it with that seed when preparing the Phase 7 production catalog load. The seven rows were verified against official race pages on 2026-12-03; their dates are organizer-local calendar dates. After applying the nullable `AddRaceResultsDate` migration to `tz-dev` with the guard above, an authorized development update is:
 
@@ -224,7 +224,15 @@ The checked-in [major entry window seed](scripts/major-entry-windows.json) is ap
 node scripts\import-race-catalog.cjs --update-majors
 ```
 
-This idempotent update requires exactly the seven approved IDs, verifies both the configured and connected database are `tz-dev`, and changes only entry windows, results dates, and `lastVerified`. It does not update production. Production receives the schema through the Phase 7 idempotent migration script and the data through the catalog load.
+This idempotent update requires exactly the seven approved IDs, verifies both the configured and connected database are `tz-dev`, and changes only entry windows, results dates, and `lastVerified`. It does not update production.
+
+To add the checked-in 11-race seed to an existing development catalog without changing existing rows:
+
+```powershell
+node scripts\import-race-catalog.cjs --insert-missing
+```
+
+This mode checks both the configured and connected database are `tz-dev`, inserts only missing IDs, and reports each skipped existing ID. Never run it against production. The Phase 7 production catalog load must include both checked-in seed files alongside the external original seed.
 
 The HTTP integration checks use a test authentication scheme, not a real user login:
 
