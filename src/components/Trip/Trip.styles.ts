@@ -23,7 +23,6 @@ export const useTripStyles = makeStyles({
   exact: { fontWeight: 600 },
   usual: { fontFamily: "Georgia, serif", fontStyle: "italic", color: "#dce6ee" },
   pill: { display: "inline-block", backgroundColor: "#eaf2ed", color: "#3d7054", borderRadius: "999px", padding: "5px 9px", fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" },
-  openPill: { display: "inline-block", backgroundColor: "#dcefe4", color: "#255e42", borderRadius: "999px", padding: "5px 9px", fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" },
   manualFields: { marginBottom: "28px" },
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "20px" },
   fields: { display: "grid", gap: "18px" },

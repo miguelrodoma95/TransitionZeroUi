@@ -3,8 +3,8 @@ import type { RaceEntryType } from "../../services/raceCatalog";
 import { formatRaceDate, raceMonths } from "../../services/raceDates";
 import { useRacePickerStyles } from "./RacePicker.styles";
 
-const entryLabels: Record<RaceEntryType, string> = {
-  open: "Entries open", ballot: "Ballot entry",
+const entryLabels: Record<Exclude<RaceEntryType, "open">, string> = {
+  ballot: "Ballot entry",
   "qualifying-time": "Qualifying time", "qualification-only": "Qualification only",
 };
 
@@ -16,6 +16,6 @@ export function RaceDateLine({ startDate, endDate, typicalMonth, entryType }: {
     {startDate
       ? <span className={styles.date}>{formatRaceDate(startDate, endDate)}</span>
       : <span className={styles.usual}>Usually in {raceMonths[typicalMonth - 1]}</span>}
-    <span className={mergeClasses(styles.entry, entryType === "open" ? styles.entryOpen : styles.entrySlate)}>{entryLabels[entryType]}</span>
+    {entryType !== "open" && <span className={mergeClasses(styles.entry, styles.entrySlate)}>{entryLabels[entryType]}</span>}
   </span>;
 }

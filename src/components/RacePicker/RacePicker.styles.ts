@@ -112,7 +112,6 @@ export const useRacePickerStyles = makeStyles({
   date: { color: "#0f2338", fontSize: "13.5px", fontWeight: 600 },
   usual: { color: "#5b6b7a", fontSize: "14px", fontFamily: 'Georgia, "Times New Roman", serif', fontStyle: "italic" },
   entry: { borderRadius: "999px", padding: "3px 9px", fontSize: "11px", fontWeight: 600, whiteSpace: "nowrap" },
-  entryOpen: { backgroundColor: "#e7f2ec", color: "#1f5c46" },
   entrySlate: { backgroundColor: "#eaf0f5", color: "#132c46" },
   cta: { display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, gap: "8px", minHeight: "44px", padding: "0 16px", borderRadius: "6px", fontSize: "12px", fontWeight: 600 },
   ctaPrimary: { backgroundColor: "#132c46", border: "1px solid #132c46", color: "#fff" },
