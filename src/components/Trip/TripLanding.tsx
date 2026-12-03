@@ -90,7 +90,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
           <p className={styles.subtitle}>{trip.raceName} · {trip.city} · {raceDate}</p>
           <div className={styles.detailStatus}>
             <span className={mergeClasses(styles.pill, trip.status === "ballot-pending" ? styles.pending : styles.planning)}>{trip.status === "ballot-pending" ? "Ballot pending" : "Planning"}</span>
-            {(trip.raceStartDate ?? trip.arriveDate) < localToday() && <TripResultPrompt trip={trip} onSaved={(updated) => setTrip((current) => current && current.id === updated.id ? { ...current, result: updated.result, finishTime: updated.finishTime } : current)} />}
+            {(trip.raceStartDate ?? trip.arriveDate) < localToday() && <TripResultPrompt trip={trip} onSaved={(updated) => setTrip((current) => current && current.id === updated.id ? { ...current, result: updated.result, finishTime: updated.finishTime, resultPromptDismissedAt: updated.resultPromptDismissedAt } : current)} />}
           </div>
           {trip.status === "ballot-pending" && <p className={styles.banner}>Entry pending — you're in the {trip.raceName} ballot. Entry status lives in the Tracker.</p>}
           {editing && <form className={mergeClasses(styles.panel, styles.editForm)} onSubmit={(event) => { void save(event); }}>

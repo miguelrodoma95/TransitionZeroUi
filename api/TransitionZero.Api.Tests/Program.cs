@@ -65,6 +65,7 @@ try
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}", new { name = "Trip" })).StatusCode == HttpStatusCode.Unauthorized, "trip update authorization");
     Check((await client.DeleteAsync($"/api/trips/{Guid.NewGuid()}")).StatusCode == HttpStatusCode.Unauthorized, "trip delete authorization");
     Check((await client.PatchAsJsonAsync($"/api/trips/{Guid.NewGuid()}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.Unauthorized, "result authorization");
+    Check((await client.PostAsync($"/api/trips/{Guid.NewGuid()}/result-prompt/dismiss", null)).StatusCode == HttpStatusCode.Unauthorized, "result prompt dismissal authorization");
     Check((await client.GetAsync($"/api/trips/{Guid.NewGuid()}/timeline")).StatusCode == HttpStatusCode.Unauthorized, "timeline authorization");
     foreach (var collection in new[] { "travel", "lodging", "crew", "itinerary-items" })
     {
@@ -779,7 +780,7 @@ try
             var trip = await response.Content.ReadFromJsonAsync<JsonElement>();
             var tripId = trip.GetProperty("id").GetGuid();
             string[] tripFields = ["id", "raceId", "trackerEntryId", "status", "name", "raceName", "city",
-                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime"];
+                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime", "resultPromptDismissedAt"];
             Check(trip.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()), "trip response shape");
             Check(trip.GetProperty("status").GetString() == "planning" &&
                 trip.GetProperty("name").GetString() == "HYROX Chicago — Chicago" &&
@@ -788,6 +789,7 @@ try
                 trip.GetProperty("departDate").GetString() == "2027-02-13", "Chicago defaults");
             Check(trip.GetProperty("result").ValueKind == JsonValueKind.Null &&
                 trip.GetProperty("finishTime").ValueKind == JsonValueKind.Null, "new trip result defaults");
+            Check(trip.GetProperty("resultPromptDismissedAt").ValueKind == JsonValueKind.Null, "new trip prompt not dismissed");
             var finished = await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "finished", finishTime = " 3:41:07 " });
             var finishedTrip = await finished.Content.ReadFromJsonAsync<JsonElement>();
             Check(finished.StatusCode == HttpStatusCode.OK && finishedTrip.GetProperty("result").GetString() == "finished" &&
@@ -830,6 +832,15 @@ try
             Check(swim.StatusCode == HttpStatusCode.Created &&
                 swimTrip.GetProperty("arriveDate").GetString() == "2027-06-10" &&
                 swimTrip.GetProperty("departDate").GetString() == "2027-06-15", "Great North Swim defaults");
+            Check((await client.PostAsync($"/api/trips/{tripId}/result-prompt/dismiss", null)).StatusCode == HttpStatusCode.NoContent, "dismiss result prompt");
+            var dismissed = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}");
+            var dismissedAt = dismissed.GetProperty("resultPromptDismissedAt");
+            Check(dismissedAt.ValueKind == JsonValueKind.String && dismissedAt.GetDateTimeOffset().Offset == TimeSpan.Zero, "dismissal timestamp persisted in UTC");
+            Check((await client.PostAsync($"/api/trips/{tripId}/result-prompt/dismiss", null)).StatusCode == HttpStatusCode.NoContent, "repeat dismissal");
+            var dismissedAgain = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{tripId}");
+            Check(dismissedAgain.GetProperty("resultPromptDismissedAt").GetDateTimeOffset() == dismissedAt.GetDateTimeOffset(), "dismissal timestamp unchanged");
+            var unaffectedTrip = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{swimTrip.GetProperty("id").GetGuid()}");
+            Check(unaffectedTrip.GetProperty("resultPromptDismissedAt").ValueKind == JsonValueKind.Null, "dismissal leaves other trip untouched");
             var customArrival = await client.PostAsJsonAsync("/api/trips",
                 new { raceId = "swim-great-north-swim", arriveDate = "2027-06-09" });
             var customArrivalTrip = await customArrival.Content.ReadFromJsonAsync<JsonElement>();
@@ -919,9 +930,11 @@ try
             var missingId = Guid.NewGuid();
             Check((await client.PatchAsJsonAsync($"/api/trips/{missingId}", new { name = "Trip" })).StatusCode == HttpStatusCode.NotFound, "missing trip update");
             Check((await client.DeleteAsync($"/api/trips/{missingId}")).StatusCode == HttpStatusCode.NotFound, "missing trip delete");
+            Check((await client.PostAsync($"/api/trips/{missingId}/result-prompt/dismiss", null)).StatusCode == HttpStatusCode.NotFound, "missing trip dismissal");
             client.DefaultRequestHeaders.Remove("X-Test-User");
             client.DefaultRequestHeaders.Add("X-Test-User", otherId);
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip");
+            Check((await client.PostAsync($"/api/trips/{tripId}/result-prompt/dismiss", null)).StatusCode == HttpStatusCode.NotFound, "other user's trip dismissal");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.NotFound, "other user's trip result");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "Other" })).StatusCode == HttpStatusCode.NotFound, "other user's trip update");
             Check((await client.DeleteAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip delete");

@@ -23,6 +23,7 @@ export const useMyTripsStyles = makeStyles({
   planning: { backgroundColor: "#e8edf1", color: "#132c46" },
   pending: { backgroundColor: "#f7ecd4", color: "#8a5a12" },
   result: { backgroundColor: "#eaf2ed", color: "#23664e" },
+  resultEditor: { border: 0, cursor: "pointer", "&:hover": { textDecoration: "underline" } },
   resultArea: { display: "grid", justifyItems: "start", gap: "8px" },
   prompt: { color: "#718194", fontSize: "12px" },
   resultButtons: { display: "flex", flexWrap: "wrap", gap: "6px", "& button": { border: "1px solid #d7dfdc", borderRadius: "5px", backgroundColor: "#fff", color: "#365d70", padding: "6px 9px", fontSize: "12px", cursor: "pointer" }, "& button:disabled": { opacity: 0.6, cursor: "wait" } },
