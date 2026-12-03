@@ -29,8 +29,9 @@ function localNow() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 }
 
-export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
+export function TravelDetails({ tripId, overview, profile, onProfileChange, isLocal, onAddTravel, addingTravel, travelError }: {
   tripId: string; overview: boolean; profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void;
+  isLocal: boolean; onAddTravel: () => Promise<void>; addingTravel: boolean; travelError: string;
 }) {
   const styles = useTripStyles();
   const [data, setData] = useState<Collections | null>(null);
@@ -109,12 +110,18 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
 
   if (!data) return error ? <div role="alert">{error} <button type="button" className={styles.link} onClick={() => setRevision((value) => value + 1)}>Try again</button></div> : <p role="status">Loading travel details...</p>;
   const nextSegment = data.travel.find((item) => item.departAt >= localNow()) ?? data.travel[0];
+  const localState = <><p className={styles.note}>Local race — no travel planned</p>
+    <button className={styles.link} type="button" disabled={addingTravel} onClick={() => { void onAddTravel(); }}>{addingTravel ? "Saving..." : "Add travel"}</button>
+    {travelError && <p role="alert" className={styles.error}>{travelError}</p>}
+  </>;
   if (overview) return <div className={styles.cards}>
     <section className={styles.panel}>
-      <div className={styles.sectionHeader}><h2>Travel &amp; Lodging</h2><Link className={styles.link} to={`/trips/${tripId}/travel`}>View</Link></div>
+      <div className={styles.sectionHeader}><h2>Travel &amp; Lodging</h2>{!isLocal && <Link className={styles.link} to={`/trips/${tripId}/travel`}>View</Link>}</div>
+      {isLocal ? localState : <>
       {!data.travel.length && !data.lodging.length && <p className={styles.note}>Nothing added yet</p>}
       {nextSegment && <p>{capitalize(nextSegment.type)} · {nextSegment.fromLocation} → {nextSegment.toLocation} · {formatDateTime(nextSegment.departAt)}</p>}
       {data.lodging[0] && <p>{data.lodging[0].name} · Check-in {formatDate(data.lodging[0].checkIn)}</p>}
+      </>}
     </section>
     <section className={styles.panel}>
       <div className={styles.sectionHeader}><h2>Crew</h2><Link className={styles.link} to={`/trips/${tripId}/travel#crew`}>View</Link></div>
@@ -135,6 +142,7 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
     {notice && <p role="alert" className={styles.error}>{notice}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.travelGrid}>
+    {isLocal ? <section className={`${styles.panel} ${styles.travelSection} ${styles.travelGridTravel}`}><h2>Travel &amp; Lodging</h2>{localState}</section> : <>
     <section className={`${styles.panel} ${styles.travelSection} ${styles.travelGridTravel}`}>
       <div className={styles.sectionHeader}><h2>Travel</h2><button className={styles.link} type="button" onClick={() => begin("travel")}>+ Add travel</button></div>
       {!data.travel.length && <p className={styles.note}>No travel added yet.</p>}
@@ -166,6 +174,7 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange }: {
         {field("Free cancellation until (optional)", "freeCancellationUntil", lodgingItem?.freeCancellationUntil, "date")}{field("Confirmation code (optional)", "confirmationCode", lodgingItem?.confirmationCode)}{formActions}
       </form>}
     </section>
+    </>}
     <section id="crew" className={`${styles.panel} ${styles.travelSection} ${styles.travelGridCrew}`}>
       <div className={styles.sectionHeader}><h2>Crew</h2><button className={styles.link} type="button" onClick={() => begin("crew")}>+ Add a name</button></div>
       {!data.crew.length && <p className={styles.note}>No crew added yet.</p>}

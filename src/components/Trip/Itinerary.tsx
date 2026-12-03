@@ -170,7 +170,7 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
   </section>;
 
   const field = (label: string, name: keyof ItineraryInput, value: string | null | undefined, type = "text", required = false) =>
-    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label><input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} min={type === "date" ? trip.arriveDate : undefined} max={type === "date" ? trip.departDate : undefined} aria-invalid={isErrorField(name) && fieldErrors[name] ? true : undefined} aria-describedby={isErrorField(name) && fieldErrors[name] ? `itinerary-${name}-error` : undefined} />
+    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label><input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} min={type === "date" ? trip.arriveDate ?? undefined : undefined} max={type === "date" ? trip.departDate ?? undefined : undefined} aria-invalid={isErrorField(name) && fieldErrors[name] ? true : undefined} aria-describedby={isErrorField(name) && fieldErrors[name] ? `itinerary-${name}-error` : undefined} />
       {isErrorField(name) && fieldErrors[name] && <p id={`itinerary-${name}-error`} className={styles.error} role="alert">{fieldErrors[name]}</p>}
     </div>;
   const form = (edit: Editing) => <form key={edit.item?.sourceId ?? `new-${edit.date}`} className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void save(event); }} onInvalid={(event) => {
@@ -210,6 +210,10 @@ export function Itinerary({ trip, overview }: { trip: Trip; overview: boolean })
     <div className={mergeClasses(styles.itineraryLayout, mapUnavailable && styles.itineraryLayoutUnavailable)}>
       <div className={mergeClasses(styles.itineraryListPane, mobileView === "list" && styles.itineraryListActive)}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
+        {timeline.days.length === 0 && <section className={styles.panel}>
+          <div className={styles.sectionHeader}><h2>Itinerary</h2><button type="button" className={styles.link} onClick={() => startEditing({ date: "" })}>+ Add</button></div>
+          {editing && !editing.item && form(editing)}
+        </section>}
         {timeline.days.map((day) => <section key={day.date} className={mergeClasses(styles.panel, styles.itineraryDay)}>
           <div className={styles.sectionHeader}><div className={styles.itineraryTitle}><h2>{formatDate(day.date, true)}</h2>{day.items.some((item) => item.kind === "race") && <span className={styles.dayMarker}>Race day</span>}</div><button type="button" className={styles.link} onClick={() => startEditing({ date: day.date })}>+ Add</button></div>
           {day.items.map((item) => {

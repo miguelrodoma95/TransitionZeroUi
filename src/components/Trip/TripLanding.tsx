@@ -31,6 +31,8 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
   const [depart, setDepart] = useState("");
   const [editError, setEditError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [addingTravel, setAddingTravel] = useState(false);
+  const [travelError, setTravelError] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -49,7 +51,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
 
   const startEditing = () => {
     if (!trip) return;
-    setName(trip.name); setArrive(trip.arriveDate); setDepart(trip.departDate);
+    setName(trip.name); setArrive(trip.arriveDate ?? ""); setDepart(trip.departDate ?? "");
     setEditError(""); setEditing(true);
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -57,7 +59,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
     if (!trip || busy.current) return;
     busy.current = true; setSaving(true); setEditError("");
     try {
-      const updated = await updateTrip(trip.id, { name, arriveDate: arrive, departDate: depart });
+      const updated = await updateTrip(trip.id, { name, ...(arrive && depart ? { arriveDate: arrive, departDate: depart } : {}) });
       setTrip((current) => current && current.id === updated.id
         ? { ...current, name: updated.name, arriveDate: updated.arriveDate, departDate: updated.departDate } : current);
       setEditing(false);
@@ -75,8 +77,18 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
       setDeleteError(getAuthErrorMessage(failure));
     } finally { busy.current = false; setDeleting(false); }
   };
+  const addTravel = async () => {
+    if (!trip || busy.current) return;
+    busy.current = true; setAddingTravel(true); setTravelError("");
+    try {
+      const updated = await updateTrip(trip.id, { isLocal: false });
+      setTrip((current) => current && current.id === updated.id ? { ...current, isLocal: updated.isLocal } : current);
+    } catch (failure: unknown) { setTravelError(getAuthErrorMessage(failure)); }
+    finally { busy.current = false; setAddingTravel(false); }
+  };
 
   const raceDate = trip?.raceStartDate ? formatRaceDate(trip.raceStartDate, trip.raceEndDate) : "Date to be confirmed";
+  const tripDate = trip?.raceStartDate ?? trip?.arriveDate;
   return <div className={styles.page}>
     <main className={styles.content}>
       <Link to="/dashboard" className={styles.back}><ArrowLeft size={15} /> Back to overview</Link>
@@ -90,15 +102,15 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
           <p className={styles.subtitle}>{trip.raceName} · {trip.city} · {raceDate}</p>
           <div className={styles.detailStatus}>
             <span className={mergeClasses(styles.pill, trip.status === "ballot-pending" ? styles.pending : styles.planning)}>{trip.status === "ballot-pending" ? "Ballot pending" : "Planning"}</span>
-            {(trip.raceStartDate ?? trip.arriveDate) < localToday() && <TripResultPrompt trip={trip} onSaved={(updated) => setTrip((current) => current && current.id === updated.id ? { ...current, result: updated.result, finishTime: updated.finishTime, resultPromptDismissedAt: updated.resultPromptDismissedAt } : current)} />}
+            {tripDate && tripDate < localToday() && <TripResultPrompt trip={trip} onSaved={(updated) => setTrip((current) => current && current.id === updated.id ? { ...current, result: updated.result, finishTime: updated.finishTime, resultPromptDismissedAt: updated.resultPromptDismissedAt } : current)} />}
           </div>
           {trip.status === "ballot-pending" && <p className={styles.banner}>Entry pending — you're in the {trip.raceName} ballot. Entry status lives in the Tracker.</p>}
           {editing && <form className={mergeClasses(styles.panel, styles.editForm)} onSubmit={(event) => { void save(event); }}>
             <div className={styles.fields}>
               <div className={styles.field}><label htmlFor="edit-trip-name">Trip name</label><input id="edit-trip-name" required value={name} onChange={(event) => setName(event.target.value)} /></div>
               <div className={styles.dateFields}>
-                <div className={styles.field}><label htmlFor="edit-arrive">Arrive</label><input id="edit-arrive" type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></div>
-                <div className={styles.field}><label htmlFor="edit-depart">Depart</label><input id="edit-depart" type="date" required value={depart} onChange={(event) => setDepart(event.target.value)} /></div>
+                <div className={styles.field}><label htmlFor="edit-arrive">Arrive{!trip.arriveDate && !arrive && !depart && " (optional)"}</label><input id="edit-arrive" type="date" required={Boolean(trip.arriveDate || arrive || depart)} value={arrive} onChange={(event) => setArrive(event.target.value)} /></div>
+                <div className={styles.field}><label htmlFor="edit-depart">Depart{!trip.departDate && !arrive && !depart && " (optional)"}</label><input id="edit-depart" type="date" required={Boolean(trip.departDate || arrive || depart)} value={depart} onChange={(event) => setDepart(event.target.value)} /></div>
               </div>
               {editError && <p className={styles.error} role="alert">{editError}</p>}
               <div className={styles.actions}>
@@ -113,15 +125,15 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
             <Link to={`/trips/${trip.id}/itinerary`} aria-current={itineraryTab ? "page" : undefined}>Itinerary</Link>
             <Link to={`/trips/${trip.id}/gear`} aria-current={gearTab ? "page" : undefined}>Gear</Link>
           </nav>
-          {!itineraryTab && !gearTab && <TravelDetails tripId={trip.id} overview={!travelTab} profile={profile} onProfileChange={onProfileChange} />}
+          {!itineraryTab && !gearTab && <TravelDetails tripId={trip.id} overview={!travelTab} profile={profile} onProfileChange={onProfileChange} isLocal={trip.isLocal} onAddTravel={addTravel} addingTravel={addingTravel} travelError={travelError} />}
           {!travelTab && !gearTab && <Itinerary trip={trip} overview={!itineraryTab} />}
           {!travelTab && !itineraryTab && <Gear trip={trip} overview={!gearTab} />}
           {!travelTab && !itineraryTab && !gearTab && <section className={mergeClasses(styles.panel, styles.keyDates)} aria-labelledby="key-dates-title">
             <div className={styles.sectionHeader}><h2 id="key-dates-title">Key Dates</h2></div>
             <div className={styles.strip}>
-              <div><span className={styles.stripLabel}>Arrive</span><strong>{formatRaceDate(trip.arriveDate, null)}</strong></div>
+              <div><span className={styles.stripLabel}>Arrive</span><strong>{trip.arriveDate ? formatRaceDate(trip.arriveDate, null) : "Date to be confirmed"}</strong></div>
               <div><span className={styles.stripLabel}>Race day</span><strong>{raceDate}</strong></div>
-              <div><span className={styles.stripLabel}>Depart</span><strong>{formatRaceDate(trip.departDate, null)}</strong></div>
+              <div><span className={styles.stripLabel}>Depart</span><strong>{trip.departDate ? formatRaceDate(trip.departDate, null) : "Date to be confirmed"}</strong></div>
             </div>
           </section>}
           {!travelTab && !itineraryTab && !gearTab && <div className={styles.deleteArea}>

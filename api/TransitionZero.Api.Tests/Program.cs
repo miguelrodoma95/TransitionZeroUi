@@ -780,13 +780,14 @@ try
             var trip = await response.Content.ReadFromJsonAsync<JsonElement>();
             var tripId = trip.GetProperty("id").GetGuid();
             string[] tripFields = ["id", "raceId", "trackerEntryId", "status", "name", "raceName", "city",
-                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime", "resultPromptDismissedAt"];
+                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime", "resultPromptDismissedAt", "isLocal"];
             Check(trip.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()), "trip response shape");
             Check(trip.GetProperty("status").GetString() == "planning" &&
                 trip.GetProperty("name").GetString() == "HYROX Chicago — Chicago" &&
                 trip.GetProperty("raceStartDate").GetString() == "2027-02-11" &&
                 trip.GetProperty("arriveDate").GetString() == "2027-02-10" &&
-                trip.GetProperty("departDate").GetString() == "2027-02-13", "Chicago defaults");
+                trip.GetProperty("departDate").GetString() == "2027-02-13" &&
+                !trip.GetProperty("isLocal").GetBoolean(), "Chicago defaults");
             Check(trip.GetProperty("result").ValueKind == JsonValueKind.Null &&
                 trip.GetProperty("finishTime").ValueKind == JsonValueKind.Null, "new trip result defaults");
             Check(trip.GetProperty("resultPromptDismissedAt").ValueKind == JsonValueKind.Null, "new trip prompt not dismissed");
@@ -899,6 +900,55 @@ try
                 Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == tripId) <
                 Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == monthTripBody.GetProperty("id").GetGuid()),
                 "trip order uses arrival for undated race");
+            var localPicker = await client.PostAsJsonAsync("/api/trips", new { raceId = "swim-great-north-swim", isLocal = true });
+            var localPickerTrip = await localPicker.Content.ReadFromJsonAsync<JsonElement>();
+            Check(localPicker.StatusCode == HttpStatusCode.Created && localPickerTrip.GetProperty("isLocal").GetBoolean() &&
+                localPickerTrip.GetProperty("arriveDate").GetString() == "2027-06-10" &&
+                localPickerTrip.GetProperty("departDate").GetString() == "2027-06-13", "local picker multi-day window");
+            Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, isLocal = true, arriveDate = "2027-02-01" })).StatusCode == HttpStatusCode.BadRequest,
+                "local creation rejects supplied travel dates");
+            var localManual = await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Home race", city = "Seattle", raceDate = "2028-05-01" }, isLocal = true });
+            var localManualTrip = await localManual.Content.ReadFromJsonAsync<JsonElement>();
+            Check(localManual.StatusCode == HttpStatusCode.Created && localManualTrip.GetProperty("isLocal").GetBoolean() &&
+                localManualTrip.GetProperty("arriveDate").GetString() == "2028-04-30" &&
+                localManualTrip.GetProperty("departDate").GetString() == "2028-05-01", "local manual single-day window");
+            var availableRace = await db.RaceEvents.FirstAsync(r => r.NextDate != null &&
+                r.Id != entered.RaceId && r.Id != watching.RaceId && r.Id != gotIn.RaceId &&
+                r.Id != didntGetIn.RaceId && r.Id != concurrent.RaceId);
+            var localEntry = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = availableRace.Id, Status = "entered", CreatedAt = now, UpdatedAt = now };
+            db.TrackerEntries.Add(localEntry);
+            await db.SaveChangesAsync();
+            var localTracked = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = localEntry.Id, isLocal = true });
+            var localTrackedTrip = await localTracked.Content.ReadFromJsonAsync<JsonElement>();
+            Check(localTracked.StatusCode == HttpStatusCode.Created && localTrackedTrip.GetProperty("isLocal").GetBoolean() &&
+                localTrackedTrip.GetProperty("status").GetString() == "ballot-pending" &&
+                localTrackedTrip.GetProperty("arriveDate").GetString() == availableRace.NextDate!.Value.AddDays(-1).ToString("yyyy-MM-dd") &&
+                localTrackedTrip.GetProperty("departDate").GetString() == (availableRace.NextEndDate ?? availableRace.NextDate).Value.ToString("yyyy-MM-dd"), "local tracker window and status");
+            var localId = localPickerTrip.GetProperty("id").GetGuid();
+            Check((await client.PostAsJsonAsync($"/api/trips/{localId}/gear-items", new { name = "Race shoes", category = "Race" })).StatusCode == HttpStatusCode.Created, "local trip gear");
+            Check((await client.GetAsync($"/api/trips/{localId}/timeline")).StatusCode == HttpStatusCode.OK &&
+                (await client.GetAsync($"/api/trips/{localId}/map-pins")).StatusCode == HttpStatusCode.OK, "local trip itinerary and map");
+            var addTravel = await client.PatchAsJsonAsync($"/api/trips/{localId}", new { isLocal = false });
+            Check(addTravel.StatusCode == HttpStatusCode.OK && !(await addTravel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("isLocal").GetBoolean() &&
+                !(await client.GetFromJsonAsync<JsonElement>($"/api/trips/{localId}")).GetProperty("isLocal").GetBoolean(), "add travel persists mode");
+            var undatedLocal = await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true });
+            var undatedLocalTrip = await undatedLocal.Content.ReadFromJsonAsync<JsonElement>();
+            var undatedLocalId = undatedLocalTrip.GetProperty("id").GetGuid();
+            Check(undatedLocal.StatusCode == HttpStatusCode.Created && undatedLocalTrip.GetProperty("isLocal").GetBoolean() &&
+                undatedLocalTrip.GetProperty("arriveDate").ValueKind == JsonValueKind.Null &&
+                undatedLocalTrip.GetProperty("departDate").ValueKind == JsonValueKind.Null, "local month-only has no invented window");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{undatedLocalId}", new { arriveDate = "2028-04-30" })).StatusCode == HttpStatusCode.BadRequest,
+                "undated trip cannot have a partial window");
+            Check((await GetArray("/api/trips")).Last().GetProperty("id").GetGuid() == undatedLocalId, "undated trip listed after dated trips");
+            var undatedDashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
+            Check(undatedDashboard.GetProperty("upcomingTrips").EnumerateArray().Any(t => t.GetProperty("id").GetGuid() == undatedLocalId), "undated trip appears on dashboard");
+            var emptyTimeline = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{undatedLocalId}/timeline");
+            Check(emptyTimeline.GetProperty("days").GetArrayLength() == 0, "undated trip has empty timeline");
+            Check((await client.PostAsJsonAsync($"/api/trips/{undatedLocalId}/itinerary-items", new { title = "Packet pickup", date = "2028-05-01" })).StatusCode == HttpStatusCode.Created, "undated trip accepts dated itinerary item");
+            var populatedTimeline = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{undatedLocalId}/timeline");
+            Check(populatedTimeline.GetProperty("days").GetArrayLength() == 1 &&
+                populatedTimeline.GetProperty("days")[0].GetProperty("date").GetString() == "2028-05-01", "undated trip timeline uses item date");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{undatedLocalId}", new { isLocal = false })).StatusCode == HttpStatusCode.OK, "undated trip can add travel");
             Check((await client.GetAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.OK, "own trip");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { })).StatusCode == HttpStatusCode.BadRequest, "empty trip patch");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "  " })).StatusCode == HttpStatusCode.BadRequest, "blank trip name");
@@ -937,6 +987,7 @@ try
             Check((await client.PostAsync($"/api/trips/{tripId}/result-prompt/dismiss", null)).StatusCode == HttpStatusCode.NotFound, "other user's trip dismissal");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}/result", new { result = "dnf", finishTime = (string?)null })).StatusCode == HttpStatusCode.NotFound, "other user's trip result");
             Check((await client.PatchAsJsonAsync($"/api/trips/{tripId}", new { name = "Other" })).StatusCode == HttpStatusCode.NotFound, "other user's trip update");
+            Check((await client.PatchAsJsonAsync($"/api/trips/{undatedLocalId}", new { isLocal = false })).StatusCode == HttpStatusCode.NotFound, "other user's travel mode update");
             Check((await client.DeleteAsync($"/api/trips/{tripId}")).StatusCode == HttpStatusCode.NotFound, "other user's trip delete");
             Check((await GetArray("/api/trips")).Length == 0, "list isolation");
             client.DefaultRequestHeaders.Remove("X-Test-User");
@@ -988,8 +1039,8 @@ try
             new() { Id = Guid.NewGuid(), UserId = userId, Status = status, Name = name, RaceName = name,
                 City = "Test city", RaceStartDate = raceDate, ArriveDate = arrival, DepartDate = arrival.AddDays(1), CreatedAt = now };
         Lodging NewLodging(Trip trip, string name, DateOnly date) =>
-            new() { Id = Guid.NewGuid(), TripId = trip.Id, Name = name, CheckIn = trip.ArriveDate,
-                CheckOut = trip.DepartDate, FreeCancellationUntil = date };
+            new() { Id = Guid.NewGuid(), TripId = trip.Id, Name = name, CheckIn = trip.ArriveDate!.Value,
+                CheckOut = trip.DepartDate!.Value, FreeCancellationUntil = date };
         client.DefaultRequestHeaders.Add("X-Test-User", owner);
         try
         {

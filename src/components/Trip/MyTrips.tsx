@@ -31,9 +31,9 @@ export function MyTrips() {
   }, [retry]);
 
   const today = localToday();
-  const upcoming = trips.filter((trip) => (trip.raceStartDate ?? trip.arriveDate) >= today);
-  const history = trips.filter((trip) => (trip.raceStartDate ?? trip.arriveDate) < today)
-    .sort((a, b) => (b.raceStartDate ?? b.arriveDate).localeCompare(a.raceStartDate ?? a.arriveDate));
+  const upcoming = trips.filter((trip) => { const date = trip.raceStartDate ?? trip.arriveDate; return date === null || date >= today; });
+  const history = trips.filter((trip) => { const date = trip.raceStartDate ?? trip.arriveDate; return date !== null && date < today; })
+    .sort((a, b) => (b.raceStartDate ?? b.arriveDate ?? "").localeCompare(a.raceStartDate ?? a.arriveDate ?? ""));
   const selectTab = (nextPast: boolean) => setParams(nextPast ? { tab: "past" } : {});
 
   return <div className={styles.page}>

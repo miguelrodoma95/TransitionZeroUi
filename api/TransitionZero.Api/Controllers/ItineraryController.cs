@@ -100,14 +100,17 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
             rows.Add(new TimelineRow(new TimelineItem("race", null, trip.RaceName, raceDate,
                 null, null, null, "race", null, null, null, null), 0, 0));
 
-        var first = rows.Count == 0 ? trip.ArriveDate : new[] { trip.ArriveDate, rows.Min(x => x.Item.Date) }.Min();
-        var last = rows.Count == 0 ? trip.DepartDate : new[] { trip.DepartDate, rows.Max(x => x.Item.Date) }.Max();
+        var dates = rows.Select(x => x.Item.Date).ToList();
+        if (trip.ArriveDate is { } arrival) dates.Add(arrival);
+        if (trip.DepartDate is { } departure) dates.Add(departure);
         var grouped = rows.OrderBy(x => x.Item.StartTime is not null).ThenBy(x => x.Item.StartTime, StringComparer.Ordinal)
             .ThenBy(x => x.KindOrder).ThenBy(x => x.CreationOrder).ThenBy(x => x.Item.SourceId)
             .ThenBy(x => x.Item.Kind, StringComparer.Ordinal).GroupBy(x => x.Item.Date)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Item).ToArray());
         var days = new List<object>();
-        for (var date = first; ; date = date.AddDays(1))
+        if (dates.Count == 0) return Ok(new { days });
+        var last = dates.Max();
+        for (var date = dates.Min(); ; date = date.AddDays(1))
         {
             days.Add(new { date, items = grouped.GetValueOrDefault(date) ?? [] });
             if (date == last) break;
@@ -138,7 +141,8 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
             !ReadString(input, "tag", ref tag) || !ReadString(input, "location", ref location) ||
             !ReadString(input, "details", ref details) || string.IsNullOrWhiteSpace(title) ||
             !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ||
-            parsed < trip.ArriveDate || parsed > trip.DepartDate ||
+            (trip.ArriveDate.HasValue && parsed < trip.ArriveDate.Value) ||
+            (trip.DepartDate.HasValue && parsed > trip.DepartDate.Value) ||
             tag is not (null or "travel" or "lodging" or "packet-pickup" or "gear-check" or "dining" or "tourism" or "spectator-spot") ||
             !ValidTime(start) || !ValidTime(end) || (end is not null && (start is null || string.CompareOrdinal(end, start) < 0)))
             return false;

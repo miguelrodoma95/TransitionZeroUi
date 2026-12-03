@@ -10,6 +10,7 @@ import type { TripResult } from "../../services/tripsService";
 import { getAuthErrorMessage } from "../../services/authService";
 import { useTripStyles } from "./Trip.styles";
 import { localToday } from "./tripDates";
+import { TravelModeControl } from "./TravelModeControl";
 
 export function CreateTrip() {
   const styles = useTripStyles();
@@ -28,6 +29,7 @@ export function CreateTrip() {
   const [raceDate, setRaceDate] = useState("");
   const [arrive, setArrive] = useState("");
   const [depart, setDepart] = useState("");
+  const [isLocal, setIsLocal] = useState(false);
   const [result, setResult] = useState<TripResult | "">("");
   const [finishTime, setFinishTime] = useState("");
   const [createdTripId, setCreatedTripId] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function CreateTrip() {
     if (!name.trim()) { setError("Enter a trip name."); return; }
     if (manual && (!raceName.trim() || !city.trim() || !raceDate)) { setError("Enter the race name, race date and city."); return; }
     if (pastRace && raceDate >= localToday()) { setError("Enter a race date before today."); return; }
-    if (depart < arrive) { setError("Depart date must be on or after the arrive date."); return; }
+    if (!isLocal && depart < arrive) { setError("Depart date must be on or after the arrive date."); return; }
     if (!manual && (!race || race.entryType !== "open" || race.id !== raceId)) return;
     if (pastRace && !result) { setError("Select a result."); return; }
     const time = result === "finished" ? finishTime.trim() || null : null;
@@ -86,7 +88,7 @@ export function CreateTrip() {
         const source = manual
           ? { manualRace: { name: raceName.trim(), city: city.trim(), raceDate } }
           : { raceId: race!.id };
-        const trip = await createTrip({ ...source, name: name.trim(), arriveDate: arrive, departDate: depart });
+        const trip = await createTrip({ ...source, name: name.trim(), ...(isLocal ? { isLocal: true } : { arriveDate: arrive, departDate: depart }) });
         tripId = trip.id;
         if (pastRace) setCreatedTripId(trip.id);
       }
@@ -130,13 +132,14 @@ export function CreateTrip() {
               </>}
               <div className={styles.fields}>
                 <div className={styles.field}><label htmlFor="trip-name">Trip name</label><input id="trip-name" required disabled={Boolean(createdTripId)} value={name} onChange={(event) => { setName(event.target.value); setNameEdited(true); }} /></div>
-                <div className={styles.dateFields}>
+                <TravelModeControl isLocal={isLocal} onChange={setIsLocal} disabled={Boolean(createdTripId)} />
+                {!isLocal && <><div className={styles.dateFields}>
                   <div className={styles.field}><label htmlFor="arrive">Arrive</label><input id="arrive" type="date" required disabled={Boolean(createdTripId)} value={arrive} aria-describedby={!manual && race && !race.nextDate ? "date-note" : undefined} onChange={(event) => { setArrive(event.target.value); setArriveEdited(true); }} /></div>
                   <div className={styles.field}><label htmlFor="depart">Depart</label><input id="depart" type="date" required disabled={Boolean(createdTripId)} value={depart} min={arrive || undefined} aria-describedby={!manual && race && !race.nextDate ? "date-note" : undefined} onChange={(event) => { setDepart(event.target.value); setDepartEdited(true); }} /></div>
                 </div>
                 {!manual && race && !race.nextDate
                   ? <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>
-                  : (!manual || raceDate) && <p className={styles.note}>Prefilled from the race dates. Adjust them for travel days.</p>}
+                  : (!manual || raceDate) && <p className={styles.note}>Prefilled from the race dates. Adjust them for travel days.</p>}</>}
                 {pastRace && <>
                   <div className={styles.field}><label htmlFor="race-result">Result</label><select className={styles.select} id="race-result" required value={result} onChange={(event) => {
                     const value = event.target.value;
