@@ -217,9 +217,10 @@ dotnet run --project api\TransitionZero.Api.Tests -c Release
 
 Authenticated `GET /api/dashboard` returns the caller's `nextTrip` and remaining
 `upcomingTrips` as trip DTOs, ordered by race start date or arrival date when
-the race date is unknown. Only planning or ballot-pending trips on or after the
-current UTC date are included. `comingUp` contains up to five future or current
-race-day and lodging cancellation deadlines, and `tracker` is either null or
+the race date is unknown; trips with neither date sort last. Planning or
+ballot-pending trips on or after the current UTC date, and trips without either
+date, are included. `comingUp` contains up to five future or current
+lodging cancellation deadlines, and `tracker` is either null or
 the count and first entry from the same ordering used by the tracker list.
 The Overview computes its countdown from the browser's local date.
 
@@ -233,16 +234,23 @@ or confirmed. `GET /api/trips` lists the caller's trips and
 catalog values. Dates use `YYYY-MM-DD`.
 
 Race start and end dates are nullable by design. A month-only catalog race has
-no announced start date, so the trip's `raceStartDate` remains null and both
-arrival and departure are required. Travel dates never establish the race date.
+no announced start date, so the trip's `raceStartDate` remains null. Traveling
+trips require arrival and departure in that case; local trips have no window.
+Travel dates never establish the race date.
 The trip list sorts by race start date, falling back to arrival for an undated
-race. For any dated race, omitted arrival defaults to one day before the start,
-and omitted departure defaults to two days after the end (or the start for a
-single-day race).
+race and placing trips with neither date last. By default trips are traveling:
+for a dated race, omitted arrival defaults to one day before the start, and
+omitted departure to two days after the end (or start). Passing `isLocal: true`
+instead derives arrival as start minus one day and departure as the end (or
+start), and rejects supplied travel dates. An undated local trip keeps both
+dates null. Race dates remain snapshots; catalog updates do not alter existing
+trips automatically.
 
 `PATCH /api/trips/{id}` updates any supplied `name`, `arriveDate`, and
-`departDate`. At least one field is required, supplied values cannot be null,
-and the resulting departure must be on or after arrival. `DELETE /api/trips/{id}`
+`departDate`, or switches to traveling with `isLocal: false`. At least one
+field is required, supplied values cannot be null, dates must both exist or both
+be absent, and the resulting departure must be on or after arrival. Switching
+mode preserves existing dates and travel data. `DELETE /api/trips/{id}`
 deletes an owned trip (204), leaving its tracker entry intact so a new trip can
 be created from it. Both endpoints return 404 for missing or unowned trips.
 
@@ -250,7 +258,8 @@ be created from it. Both endpoints return 404 for missing or unowned trips.
 `dns`, or null) and optional `finishTime`. Only a finished result can have a
 time, in `H:MM:SS` or `MM:SS` format; null clears both fields. My Trips splits
 trips by their race start date (or arrival when unannounced), using the browser's
-local date. Past trips appear in Race History, where results can be recorded.
+local date. Trips without either date stay in Upcoming. Past trips appear in
+Race History, where results can be recorded.
 
 ## Race Tracker
 
@@ -281,13 +290,15 @@ for future departure prefills.
 
 Each owned trip has an `itinerary-items` collection at
 `/api/trips/{tripId}/itinerary-items`, with GET, POST, PATCH and DELETE.
-Dates must be within the trip's current arrival and departure dates; optional
+Dates must be within the trip's current arrival and departure dates when a
+window exists; without one, an item can use a user-supplied date. Optional
 times use 24-hour `HH:mm`, with an end time no earlier than the start.
 The `race` tag is reserved for projected race anchors. PATCH validates the
 merged values, and deleting a trip cascades to its custom items.
 
 `GET /api/trips/{tripId}/timeline` combines custom items with travel, lodging,
-and dated race anchors. It includes every day in the trip window and extends
+and dated race anchors. With no window and no items it returns no days; otherwise,
+it includes every day in the trip window and extends
 to include anchors or previously saved items outside it. Within each day,
 untimed items precede timed items, then time sorts ascending. Equal times use
 race, lodging, segment, then custom kind order; custom ties use creation order,

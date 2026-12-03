@@ -13,8 +13,9 @@ public sealed class Trip
     public string? Country { get; set; }
     public DateOnly? RaceStartDate { get; set; }
     public DateOnly? RaceEndDate { get; set; }
-    public DateOnly ArriveDate { get; set; }
-    public DateOnly DepartDate { get; set; }
+    public DateOnly? ArriveDate { get; set; }
+    public DateOnly? DepartDate { get; set; }
+    public bool IsLocal { get; set; }
     public string? Result { get; set; }
     public string? FinishTime { get; set; }
     public DateTimeOffset? ResultPromptDismissedAt { get; set; }

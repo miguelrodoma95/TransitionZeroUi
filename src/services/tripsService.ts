@@ -13,8 +13,9 @@ export interface Trip {
   country: string | null;
   raceStartDate: string | null;
   raceEndDate: string | null;
-  arriveDate: string;
-  departDate: string;
+  arriveDate: string | null;
+  departDate: string | null;
+  isLocal: boolean;
   result: TripResult | null;
   finishTime: string | null;
   resultPromptDismissedAt: string | null;
@@ -23,8 +24,8 @@ export interface Trip {
 type TripSource = { raceId: string } | { trackerEntryId: string } | {
   manualRace: { name: string; city: string; raceDate: string };
 };
-export type CreateTripRequest = TripSource & { name?: string; arriveDate?: string; departDate?: string };
-export type UpdateTripRequest = { name?: string; arriveDate?: string; departDate?: string };
+export type CreateTripRequest = TripSource & { name?: string; arriveDate?: string; departDate?: string; isLocal?: boolean };
+export type UpdateTripRequest = { name?: string; arriveDate?: string; departDate?: string; isLocal?: false };
 
 export function createTrip(input: CreateTripRequest): Promise<Trip> {
   return request<Trip>("/api/trips", { method: "POST", body: JSON.stringify(input) }, true);

@@ -7,6 +7,7 @@ import { deleteTrackerEntry, getTrackerEntries, TRACKER_STATUS_LABELS, updateTra
 import type { TrackerEntry, TrackerStatus } from "../../services/trackerService";
 import { createTrip, deleteTrip } from "../../services/tripsService";
 import { RaceDateLine } from "../RacePicker/RaceDateLine";
+import { TravelModeControl } from "../Trip/TravelModeControl";
 import { useRaceTrackerStyles } from "./RaceTracker.styles";
 
 export function RaceTracker() {
@@ -66,6 +67,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
   const [showDates, setShowDates] = useState(false);
   const [arrive, setArrive] = useState("");
   const [depart, setDepart] = useState("");
+  const [isLocal, setIsLocal] = useState(false);
   const hintId = useId();
   const hint = entry.status === "entered" ? "You've submitted your entry — waiting for the result."
     : entry.status === "got-in" ? entry.linkedTripId ? "You're in. Your trip is in Planning." : "You're in."
@@ -89,7 +91,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
 
   const create = (dates?: { arriveDate: string; departDate: string }) => run(async () => {
     try {
-      const trip = await createTrip({ trackerEntryId: entry.id, ...dates });
+      const trip = await createTrip({ trackerEntryId: entry.id, ...dates, ...(isLocal ? { isLocal: true } : {}) });
       onUpdate({ ...entry, linkedTripId: trip.id, linkedTripStatus: trip.status });
       setShowDates(false);
     } catch (failure) {
@@ -123,8 +125,8 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
         </label>
         {entry.linkedTripId ? <Link className={styles.button} to={`/trips/${encodeURIComponent(entry.linkedTripId)}`}>Open trip</Link>
           : (entry.status === "entered" || entry.status === "got-in") && <button className={styles.button} type="button" disabled={busy} onClick={() => {
-            if (entry.raceStartDate) void create(); else setShowDates(true);
-          }}>Create trip</button>}
+              if (entry.raceStartDate || isLocal) void create(); else setShowDates(true);
+            }}>Create trip</button>}
         {!confirmDelete && <button className={mergeClasses(styles.link, styles.delete)} type="button" disabled={busy} onClick={() => { setConfirmDelete(true); setError(""); }}>Remove</button>}
       </div>
     </div>
@@ -132,6 +134,8 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
       {hint && <p className={styles.statusDetail} id={hintId}>{hint}</p>}
       {entry.linkedTripId && entry.linkedTripStatus && <p className={styles.statusDetail}>Trip: {entry.linkedTripStatus === "ballot-pending" ? "Ballot pending" : "Planning"}</p>}
     </div>}
+    {!entry.linkedTripId && (entry.status === "entered" || entry.status === "got-in") &&
+      <TravelModeControl isLocal={isLocal} onChange={(local) => { setIsLocal(local); setShowDates(false); }} disabled={busy} />}
     {showDates && !entry.linkedTripId && <form className={styles.dates} onSubmit={submitDates}>
       <span>Race date to be confirmed — pick your travel dates.</span>
       <label>Arrive<input type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></label>

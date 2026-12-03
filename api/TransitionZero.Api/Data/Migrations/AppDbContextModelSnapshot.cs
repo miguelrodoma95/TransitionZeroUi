@@ -605,7 +605,7 @@ namespace TransitionZero.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateOnly>("ArriveDate")
+                    b.Property<DateOnly?>("ArriveDate")
                         .HasColumnType("date");
 
                     b.Property<string>("City")
@@ -618,11 +618,14 @@ namespace TransitionZero.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<DateOnly>("DepartDate")
+                    b.Property<DateOnly?>("DepartDate")
                         .HasColumnType("date");
 
                     b.Property<string>("FinishTime")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsLocal")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Name")
                         .IsRequired()

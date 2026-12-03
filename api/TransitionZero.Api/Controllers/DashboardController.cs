@@ -20,14 +20,15 @@ public sealed class DashboardController(AppDbContext db) : ControllerBase
         var trips = await db.Trips.AsNoTracking()
             .Where(t => t.UserId == userId &&
                 (t.Status == "planning" || t.Status == "ballot-pending") &&
-                (t.RaceStartDate ?? t.ArriveDate) >= today)
-            .OrderBy(t => t.RaceStartDate ?? t.ArriveDate)
+                ((t.RaceStartDate ?? t.ArriveDate) == null || (t.RaceStartDate ?? t.ArriveDate) >= today))
+            .OrderBy(t => (t.RaceStartDate ?? t.ArriveDate) == null)
+            .ThenBy(t => t.RaceStartDate ?? t.ArriveDate)
             .ToListAsync(ct);
 
         var lodgings = await db.Lodgings.AsNoTracking()
             .Where(l => l.Trip.UserId == userId &&
                 (l.Trip.Status == "planning" || l.Trip.Status == "ballot-pending") &&
-                (l.Trip.RaceStartDate ?? l.Trip.ArriveDate) >= today &&
+                ((l.Trip.RaceStartDate ?? l.Trip.ArriveDate) == null || (l.Trip.RaceStartDate ?? l.Trip.ArriveDate) >= today) &&
                 l.FreeCancellationUntil != null && l.FreeCancellationUntil >= today)
             .ToListAsync(ct);
         var comingUp = lodgings.Select(l => new DashboardDeadline(l.FreeCancellationUntil!.Value, "cancellation",

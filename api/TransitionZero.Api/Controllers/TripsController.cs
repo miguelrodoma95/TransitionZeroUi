@@ -53,15 +53,18 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         var raceEndDate = race?.NextEndDate;
         var name = request.Name is null ? $"{raceName} — {city}" : request.Name.Trim();
         if (string.IsNullOrWhiteSpace(name)) return Invalid("Trip name is required.");
-        if ((!request.ArriveDate.HasValue || !request.DepartDate.HasValue) && !raceStartDate.HasValue)
+        if (request.IsLocal && (request.ArriveDate.HasValue || request.DepartDate.HasValue))
+            return Invalid("Local trip dates are derived from the race.");
+        if (!request.IsLocal && (!request.ArriveDate.HasValue || !request.DepartDate.HasValue) && !raceStartDate.HasValue)
             return Invalid("Arrival and departure dates are required when the race date is unknown.");
 
-        DateOnly arriveDate;
-        DateOnly departDate;
+        DateOnly? arriveDate;
+        DateOnly? departDate;
         try
         {
-            arriveDate = request.ArriveDate ?? raceStartDate!.Value.AddDays(-1);
-            departDate = request.DepartDate ?? (raceEndDate ?? raceStartDate!.Value).AddDays(2);
+            arriveDate = request.ArriveDate ?? raceStartDate?.AddDays(-1);
+            departDate = request.IsLocal ? (raceStartDate.HasValue ? raceEndDate ?? raceStartDate : null)
+                : request.DepartDate ?? (raceEndDate ?? raceStartDate)?.AddDays(2);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -75,7 +78,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
             TrackerEntryId = request.TrackerEntryId, Status = status, Name = name,
             RaceName = raceName, City = city, Country = race?.Country,
             RaceStartDate = raceStartDate, RaceEndDate = raceEndDate,
-            ArriveDate = arriveDate, DepartDate = departDate, CreatedAt = DateTimeOffset.UtcNow
+            ArriveDate = arriveDate, DepartDate = departDate, IsLocal = request.IsLocal, CreatedAt = DateTimeOffset.UtcNow
         };
         db.Trips.Add(trip);
         try
@@ -98,7 +101,8 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return Unauthorized();
         var trips = await db.Trips.AsNoTracking().Where(t => t.UserId == userId)
-            .OrderBy(t => t.RaceStartDate ?? t.ArriveDate).ToListAsync(cancellationToken);
+            .OrderBy(t => (t.RaceStartDate ?? t.ArriveDate) == null)
+            .ThenBy(t => t.RaceStartDate ?? t.ArriveDate).ToListAsync(cancellationToken);
         return Ok(trips.Select(ToResponse).ToList());
     }
 
@@ -120,21 +124,26 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         var trip = await db.Trips.SingleOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
         if (trip is null) return NotFound();
 
-        if (!request.HasName && !request.HasArriveDate && !request.HasDepartDate)
+        if (!request.HasName && !request.HasArriveDate && !request.HasDepartDate && !request.HasIsLocal)
             return Invalid("At least one trip field is required.");
         if (request.HasName && string.IsNullOrWhiteSpace(request.Name))
             return Invalid("Trip name is required.");
         if ((request.HasArriveDate && !request.ArriveDate.HasValue) ||
             (request.HasDepartDate && !request.DepartDate.HasValue))
             return Invalid("Arrival and departure dates cannot be null.");
+        if (request.HasIsLocal && request.IsLocal != false)
+            return Invalid("Only switching to traveling is supported.");
 
         var arriveDate = request.ArriveDate ?? trip.ArriveDate;
         var departDate = request.DepartDate ?? trip.DepartDate;
+        if (arriveDate.HasValue != departDate.HasValue)
+            return Invalid("Arrival and departure dates must both be provided.");
         if (departDate < arriveDate) return Invalid("Departure date must be on or after arrival date.");
 
         if (request.HasName) trip.Name = request.Name!.Trim();
         trip.ArriveDate = arriveDate;
         trip.DepartDate = departDate;
+        if (request.HasIsLocal) trip.IsLocal = false;
         await db.SaveChangesAsync(cancellationToken);
         return Ok(ToResponse(trip));
     }
@@ -193,26 +202,29 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
     internal static TripResponse ToResponse(Trip trip) =>
         new(trip.Id, trip.RaceId, trip.TrackerEntryId, trip.Status, trip.Name, trip.RaceName,
             trip.City, trip.Country, trip.RaceStartDate, trip.RaceEndDate, trip.ArriveDate, trip.DepartDate,
-            trip.Result, trip.FinishTime, trip.ResultPromptDismissedAt);
+            trip.Result, trip.FinishTime, trip.ResultPromptDismissedAt, trip.IsLocal);
 }
 
 public sealed record CreateTripRequest(string? RaceId, Guid? TrackerEntryId, ManualRaceRequest? ManualRace,
-    string? Name, DateOnly? ArriveDate, DateOnly? DepartDate);
+    string? Name, DateOnly? ArriveDate, DateOnly? DepartDate, bool IsLocal = false);
 public sealed record ManualRaceRequest(string? Name, string? City, DateOnly? RaceDate);
 public sealed class UpdateTripRequest
 {
     private string? name;
     private DateOnly? arriveDate;
     private DateOnly? departDate;
+    private bool? isLocal;
 
     public string? Name { get => name; set { name = value; HasName = true; } }
     public DateOnly? ArriveDate { get => arriveDate; set { arriveDate = value; HasArriveDate = true; } }
     public DateOnly? DepartDate { get => departDate; set { departDate = value; HasDepartDate = true; } }
+    public bool? IsLocal { get => isLocal; set { isLocal = value; HasIsLocal = true; } }
     [JsonIgnore] public bool HasName { get; private set; }
     [JsonIgnore] public bool HasArriveDate { get; private set; }
     [JsonIgnore] public bool HasDepartDate { get; private set; }
+    [JsonIgnore] public bool HasIsLocal { get; private set; }
 }
 public sealed record RecordTripResultRequest(string? Result, string? FinishTime);
 public sealed record TripResponse(Guid Id, string? RaceId, Guid? TrackerEntryId, string Status, string Name,
     string RaceName, string City, string? Country, DateOnly? RaceStartDate, DateOnly? RaceEndDate,
-    DateOnly ArriveDate, DateOnly DepartDate, string? Result, string? FinishTime, DateTimeOffset? ResultPromptDismissedAt);
+    DateOnly? ArriveDate, DateOnly? DepartDate, string? Result, string? FinishTime, DateTimeOffset? ResultPromptDismissedAt, bool IsLocal);
