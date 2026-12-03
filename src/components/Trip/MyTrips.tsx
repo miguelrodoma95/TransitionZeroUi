@@ -6,7 +6,7 @@ import { getAuthErrorMessage } from "../../services/authService";
 import { formatRaceDate } from "../../services/raceDates";
 import { getTrips } from "../../services/tripsService";
 import type { Trip } from "../../services/tripsService";
-import { daysUntil, localToday } from "./tripDates";
+import { daysUntil, formatCountdown, localToday } from "./tripDates";
 import { useMyTripsStyles } from "./MyTrips.styles";
 import { TripResultPrompt } from "./TripResultPrompt";
 
@@ -60,7 +60,7 @@ export function MyTrips() {
               return <Link key={trip.id} to={`/trips/${encodeURIComponent(trip.id)}`} className={mergeClasses(styles.row, styles.rowLink)}>
                 <div><h2>{trip.name}</h2><p>{trip.raceName} · {trip.city}</p><p>{trip.raceStartDate ? formatRaceDate(trip.raceStartDate, trip.raceEndDate) : "Date to be confirmed"}</p><span className={mergeClasses(styles.chip, styles.status, trip.status === "ballot-pending" ? styles.pending : styles.planning)}>{trip.status === "ballot-pending" ? "Ballot pending" : "Planning"}</span></div>
                 <div className={styles.rowActions}>
-                  {days !== null && <span className={mergeClasses(styles.chip, styles.countdown)}>{days === 0 ? "Today" : days === 1 ? "Tomorrow" : `in ${days} days`}</span>}
+                  {days !== null && <span className={mergeClasses(styles.chip, styles.countdown)}>{formatCountdown(days)}</span>}
                   <ArrowRight size={17} aria-hidden="true" />
                 </div>
               </Link>;

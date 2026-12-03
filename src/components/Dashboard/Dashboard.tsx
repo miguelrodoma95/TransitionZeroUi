@@ -11,7 +11,7 @@ import type { Trip } from "../../services/tripsService";
 import type { AthleteProfile } from "../../types";
 import { DashboardEmptyState } from "../DashboardEmptyState/DashboardEmptyState";
 import { useMyTripsStyles } from "../Trip/MyTrips.styles";
-import { daysUntil, localToday } from "../Trip/tripDates";
+import { daysUntil, formatCountdown, localToday } from "../Trip/tripDates";
 import { useDashboardStyles } from "./Dashboard.styles";
 
 interface DashboardProps {
@@ -21,6 +21,7 @@ interface DashboardProps {
 
 export function Dashboard({ profile, onPlanRace }: DashboardProps) {
   const styles = useDashboardStyles();
+  const tripStyles = useMyTripsStyles();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -43,7 +44,8 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
   if (!data.nextTrip) return <DashboardEmptyState profile={profile} onPlanRace={onPlanRace}>{tracker}</DashboardEmptyState>;
 
   const trip = data.nextTrip;
-  const days = trip.raceStartDate ? daysUntil(trip.raceStartDate, localToday()) : null;
+  const today = localToday();
+  const days = trip.raceStartDate ? daysUntil(trip.raceStartDate, today) : null;
   const countdown = days === null ? null : days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 0
     ? `${-days} ${days === -1 ? "day" : "days"} ago` : `in ${days} days`;
   const greetingName = profile.displayName || profile.email.split("@")[0].split(/[._-]/)[0];
@@ -62,10 +64,16 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
     </section>
     {data.upcomingTrips.length > 0 && <section className={styles.section}>
       <h2>Upcoming trips</h2>
-      <div className={styles.cards}>{data.upcomingTrips.map((upcoming) =>
-        <Link className={styles.card} key={upcoming.id} to={tripLink(upcoming.id)}>
-          <h3>{upcoming.raceName}</h3><p>{location(upcoming)}</p><p>{dateLine(upcoming)}</p><StatusChip trip={upcoming} />
-        </Link>)}</div>
+      <div className={styles.cards}>{data.upcomingTrips.map((upcoming) => {
+        const remainingDays = upcoming.raceStartDate ? daysUntil(upcoming.raceStartDate, today) : null;
+        return <Link className={styles.card} key={upcoming.id} to={tripLink(upcoming.id)}>
+          <h3>{upcoming.raceName}</h3><p>{location(upcoming)}</p>
+          <div className={styles.cardDate}><p>{dateLine(upcoming)}</p>
+            {remainingDays !== null && remainingDays >= 0 && <span className={mergeClasses(tripStyles.chip, tripStyles.countdown)}>{formatCountdown(remainingDays)}</span>}
+          </div>
+          <StatusChip trip={upcoming} />
+        </Link>;
+      })}</div>
     </section>}
     {data.comingUp.length > 0 && <section className={styles.section}>
       <h2>Coming Up</h2>
