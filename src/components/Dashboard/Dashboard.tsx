@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getAuthErrorMessage } from "../../services/authService";
 import { getDashboard } from "../../services/dashboardService";
 import type { DashboardData } from "../../services/dashboardService";
 import { formatRaceDate } from "../../services/raceDates";
@@ -32,8 +31,8 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
     setError("");
     getDashboard(controller.signal).then((value) => {
       if (!controller.signal.aborted) setData(value);
-    }).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setError(getAuthErrorMessage(failure));
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("We couldn't load your overview. Please try again.");
     });
     return () => controller.abort();
   }, [retry]);
