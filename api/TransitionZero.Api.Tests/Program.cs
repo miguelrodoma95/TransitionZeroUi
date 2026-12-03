@@ -931,12 +931,40 @@ try
             var addTravel = await client.PatchAsJsonAsync($"/api/trips/{localId}", new { isLocal = false });
             Check(addTravel.StatusCode == HttpStatusCode.OK && !(await addTravel.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("isLocal").GetBoolean() &&
                 !(await client.GetFromJsonAsync<JsonElement>($"/api/trips/{localId}")).GetProperty("isLocal").GetBoolean(), "add travel persists mode");
-            var undatedLocal = await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true });
-            var undatedLocalTrip = await undatedLocal.Content.ReadFromJsonAsync<JsonElement>();
-            var undatedLocalId = undatedLocalTrip.GetProperty("id").GetGuid();
-            Check(undatedLocal.StatusCode == HttpStatusCode.Created && undatedLocalTrip.GetProperty("isLocal").GetBoolean() &&
+            Check((await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true })).StatusCode == HttpStatusCode.BadRequest,
+                "local month-only requires dates");
+            Check((await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true, arriveDate = "2028-04-30" })).StatusCode == HttpStatusCode.BadRequest &&
+                (await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true, departDate = "2028-05-01" })).StatusCode == HttpStatusCode.BadRequest,
+                "local month-only requires both dates");
+            Check((await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true, arriveDate = "2028-05-02", departDate = "2028-05-01" })).StatusCode == HttpStatusCode.BadRequest,
+                "local month-only date order");
+            var localMonth = await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true, arriveDate = "2028-04-30", departDate = "2028-05-01" });
+            var localMonthTrip = await localMonth.Content.ReadFromJsonAsync<JsonElement>();
+            Check(localMonth.StatusCode == HttpStatusCode.Created && localMonthTrip.GetProperty("isLocal").GetBoolean() &&
+                localMonthTrip.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null &&
+                localMonthTrip.GetProperty("arriveDate").GetString() == "2028-04-30" &&
+                localMonthTrip.GetProperty("departDate").GetString() == "2028-05-01", "local month-only supplied window");
+            var localMonthGet = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{localMonthTrip.GetProperty("id").GetGuid()}");
+            Check(localMonthGet.GetProperty("arriveDate").GetString() == "2028-04-30" &&
+                localMonthGet.GetProperty("departDate").GetString() == "2028-05-01", "local month-only window persisted");
+            var monthEntry = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = monthOnly.Id, Status = "entered", CreatedAt = now, UpdatedAt = now };
+            db.TrackerEntries.Add(monthEntry);
+            await db.SaveChangesAsync();
+            Check((await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = monthEntry.Id, isLocal = true })).StatusCode == HttpStatusCode.BadRequest,
+                "local month-only tracker requires dates");
+            var localMonthTracked = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = monthEntry.Id, isLocal = true, arriveDate = "2028-04-30", departDate = "2028-05-01" });
+            var localMonthTrackedTrip = await localMonthTracked.Content.ReadFromJsonAsync<JsonElement>();
+            Check(localMonthTracked.StatusCode == HttpStatusCode.Created && localMonthTrackedTrip.GetProperty("isLocal").GetBoolean() &&
+                localMonthTrackedTrip.GetProperty("arriveDate").GetString() == "2028-04-30" &&
+                localMonthTrackedTrip.GetProperty("departDate").GetString() == "2028-05-01", "local month-only tracker supplied window");
+            var undatedLocalId = Guid.NewGuid();
+            db.Trips.Add(new Trip { Id = undatedLocalId, UserId = id, RaceId = monthOnly.Id, Status = "planning",
+                Name = "Existing undated trip", RaceName = monthOnly.Name, City = monthOnly.City, IsLocal = true, CreatedAt = now });
+            await db.SaveChangesAsync();
+            var undatedLocalTrip = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{undatedLocalId}");
+            Check(undatedLocalTrip.GetProperty("isLocal").GetBoolean() &&
                 undatedLocalTrip.GetProperty("arriveDate").ValueKind == JsonValueKind.Null &&
-                undatedLocalTrip.GetProperty("departDate").ValueKind == JsonValueKind.Null, "local month-only has no invented window");
+                undatedLocalTrip.GetProperty("departDate").ValueKind == JsonValueKind.Null, "existing undated local trip remains readable");
             Check((await client.PatchAsJsonAsync($"/api/trips/{undatedLocalId}", new { arriveDate = "2028-04-30" })).StatusCode == HttpStatusCode.BadRequest,
                 "undated trip cannot have a partial window");
             Check((await GetArray("/api/trips")).Last().GetProperty("id").GetGuid() == undatedLocalId, "undated trip listed after dated trips");

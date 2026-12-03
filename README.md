@@ -234,17 +234,17 @@ or confirmed. `GET /api/trips` lists the caller's trips and
 catalog values. Dates use `YYYY-MM-DD`.
 
 Race start and end dates are nullable by design. A month-only catalog race has
-no announced start date, so the trip's `raceStartDate` remains null. Traveling
-trips require arrival and departure in that case; local trips have no window.
+no announced start date, so the trip's `raceStartDate` remains null. Both traveling
+and local trips require arrival and departure in that case.
 Travel dates never establish the race date.
 The trip list sorts by race start date, falling back to arrival for an undated
 race and placing trips with neither date last. By default trips are traveling:
 for a dated race, omitted arrival defaults to one day before the start, and
 omitted departure to two days after the end (or start). Passing `isLocal: true`
 instead derives arrival as start minus one day and departure as the end (or
-start), and rejects supplied travel dates. An undated local trip keeps both
-dates null. Race dates remain snapshots; catalog updates do not alter existing
-trips automatically.
+start), and rejects supplied travel dates for a dated race. Existing trips created
+without a window remain supported. Race dates remain snapshots; catalog updates
+do not alter existing trips automatically.
 
 `PATCH /api/trips/{id}` updates any supplied `name`, `arriveDate`, and
 `departDate`, or switches to traveling with `isLocal: false`. At least one

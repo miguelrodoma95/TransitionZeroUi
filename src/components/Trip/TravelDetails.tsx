@@ -110,14 +110,13 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange, isLo
 
   if (!data) return error ? <div role="alert">{error} <button type="button" className={styles.link} onClick={() => setRevision((value) => value + 1)}>Try again</button></div> : <p role="status">Loading travel details...</p>;
   const nextSegment = data.travel.find((item) => item.departAt >= localNow()) ?? data.travel[0];
-  const localState = <><p className={styles.note}>Local race — no travel planned</p>
-    <button className={styles.link} type="button" disabled={addingTravel} onClick={() => { void onAddTravel(); }}>{addingTravel ? "Saving..." : "Add travel"}</button>
-    {travelError && <p role="alert" className={styles.error}>{travelError}</p>}
-  </>;
   if (overview) return <div className={styles.cards}>
     <section className={styles.panel}>
       <div className={styles.sectionHeader}><h2>Travel &amp; Lodging</h2>{!isLocal && <Link className={styles.link} to={`/trips/${tripId}/travel`}>View</Link>}</div>
-      {isLocal ? localState : <>
+      {isLocal ? <><p className={styles.note}>Local race — no travel planned.</p>
+        <button className={styles.link} type="button" disabled={addingTravel} onClick={() => { void onAddTravel(); }}>{addingTravel ? "Saving..." : "+ Add travel"}</button>
+        {travelError && <p role="alert" className={styles.error}>{travelError}</p>}
+      </> : <>
       {!data.travel.length && !data.lodging.length && <p className={styles.note}>Nothing added yet</p>}
       {nextSegment && <p>{capitalize(nextSegment.type)} · {nextSegment.fromLocation} → {nextSegment.toLocation} · {formatDateTime(nextSegment.departAt)}</p>}
       {data.lodging[0] && <p>{data.lodging[0].name} · Check-in {formatDate(data.lodging[0].checkIn)}</p>}
@@ -142,7 +141,16 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange, isLo
     {notice && <p role="alert" className={styles.error}>{notice}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.travelGrid}>
-    {isLocal ? <section className={`${styles.panel} ${styles.travelSection} ${styles.travelGridTravel}`}><h2>Travel &amp; Lodging</h2>{localState}</section> : <>
+    {isLocal ? <section className={`${styles.panel} ${styles.travelSection} ${styles.travelGridTravel}`}>
+      <div className={styles.localTravel}>
+        <div className={styles.localTravelCopy}>
+          <p className={styles.localHeadline}>Local race — no travel planned.</p>
+          <p className={styles.note}>Racing close to home? This module stays out of the way. Staying near the start, or heading in the night before? Add travel whenever that changes — the trip becomes a travel trip, with this module in its usual form.</p>
+        </div>
+        <button className={styles.localTravelButton} type="button" disabled={addingTravel} onClick={() => { void onAddTravel(); }}>{addingTravel ? "Saving..." : "Add travel"}</button>
+      </div>
+      {travelError && <p role="alert" className={styles.error}>{travelError}</p>}
+    </section> : <>
     <section className={`${styles.panel} ${styles.travelSection} ${styles.travelGridTravel}`}>
       <div className={styles.sectionHeader}><h2>Travel</h2><button className={styles.link} type="button" onClick={() => begin("travel")}>+ Add travel</button></div>
       {!data.travel.length && <p className={styles.note}>No travel added yet.</p>}
