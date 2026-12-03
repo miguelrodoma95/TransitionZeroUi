@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { getRace } from "../../services/raceCatalog";
 import type { RaceEvent } from "../../services/raceCatalog";
-import { formatRaceDate, raceMonths, shiftDate } from "../../services/raceDates";
+import { formatRaceDate, formatTripWindow, raceMonths, shiftDate } from "../../services/raceDates";
 import { createTrip, recordResult } from "../../services/tripsService";
 import type { TripResult } from "../../services/tripsService";
 import { getAuthErrorMessage } from "../../services/authService";
@@ -39,6 +39,10 @@ export function CreateTrip() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const busy = useRef(false);
+  const monthOnly = !manual && race !== null && !race.nextDate;
+  const showTravelDates = !isLocal || monthOnly;
+  const localStart = manual ? raceDate : race?.nextDate;
+  const localEnd = manual ? raceDate : race?.nextEndDate ?? localStart;
 
   useEffect(() => {
     setManual(!raceId);
@@ -73,7 +77,7 @@ export function CreateTrip() {
     if (!name.trim()) { setError("Enter a trip name."); return; }
     if (manual && (!raceName.trim() || !city.trim() || !raceDate)) { setError("Enter the race name, race date and city."); return; }
     if (pastRace && raceDate >= localToday()) { setError("Enter a race date before today."); return; }
-    if (!isLocal && depart < arrive) { setError("Depart date must be on or after the arrive date."); return; }
+    if (showTravelDates && depart < arrive) { setError("Depart date must be on or after the arrive date."); return; }
     if (!manual && (!race || race.entryType !== "open" || race.id !== raceId)) return;
     if (pastRace && !result) { setError("Select a result."); return; }
     const time = result === "finished" ? finishTime.trim() || null : null;
@@ -88,7 +92,7 @@ export function CreateTrip() {
         const source = manual
           ? { manualRace: { name: raceName.trim(), city: city.trim(), raceDate } }
           : { raceId: race!.id };
-        const trip = await createTrip({ ...source, name: name.trim(), ...(isLocal ? { isLocal: true } : { arriveDate: arrive, departDate: depart }) });
+        const trip = await createTrip({ ...source, name: name.trim(), ...(isLocal ? { isLocal: true } : {}), ...(showTravelDates ? { arriveDate: arrive, departDate: depart } : {}) });
         tripId = trip.id;
         if (pastRace) setCreatedTripId(trip.id);
       }
@@ -133,12 +137,17 @@ export function CreateTrip() {
               <div className={styles.fields}>
                 <div className={styles.field}><label htmlFor="trip-name">Trip name</label><input id="trip-name" required disabled={Boolean(createdTripId)} value={name} onChange={(event) => { setName(event.target.value); setNameEdited(true); }} /></div>
                 <TravelModeControl isLocal={isLocal} onChange={setIsLocal} disabled={Boolean(createdTripId)} />
-                {!isLocal && <><div className={styles.dateFields}>
-                  <div className={styles.field}><label htmlFor="arrive">Arrive</label><input id="arrive" type="date" required disabled={Boolean(createdTripId)} value={arrive} aria-describedby={!manual && race && !race.nextDate ? "date-note" : undefined} onChange={(event) => { setArrive(event.target.value); setArriveEdited(true); }} /></div>
-                  <div className={styles.field}><label htmlFor="depart">Depart</label><input id="depart" type="date" required disabled={Boolean(createdTripId)} value={depart} min={arrive || undefined} aria-describedby={!manual && race && !race.nextDate ? "date-note" : undefined} onChange={(event) => { setDepart(event.target.value); setDepartEdited(true); }} /></div>
+                {isLocal && localStart && localEnd && <div className={styles.localWindow}>
+                  <strong>Trip window — {formatTripWindow(shiftDate(localStart, -1), localEnd)}</strong>
+                  <p className={styles.note}>Set from the race dates: the day before (packet pickup) through race day.</p>
+                  <p className={styles.note}>Nothing to answer here — the dates exist, they just aren't asked.</p>
+                </div>}
+                {showTravelDates && <><div className={styles.dateFields}>
+                  <div className={styles.field}><label htmlFor="arrive">Arrive</label><input id="arrive" type="date" required disabled={Boolean(createdTripId)} value={arrive} aria-describedby={monthOnly ? "date-note" : undefined} onChange={(event) => { setArrive(event.target.value); setArriveEdited(true); }} /></div>
+                  <div className={styles.field}><label htmlFor="depart">Depart</label><input id="depart" type="date" required disabled={Boolean(createdTripId)} value={depart} min={arrive || undefined} aria-describedby={monthOnly ? "date-note" : undefined} onChange={(event) => { setDepart(event.target.value); setDepartEdited(true); }} /></div>
                 </div>
-                {!manual && race && !race.nextDate
-                  ? <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>
+                {monthOnly && race
+                  ? <p id="date-note" className={styles.note}>{isLocal ? "Dates needed — this race's date isn't announced yet." : `Usually in ${raceMonths[race.typicalMonth - 1]} — pick your dates`}</p>
                   : (!manual || raceDate) && <p className={styles.note}>Prefilled from the race dates. Adjust them for travel days.</p>}</>}
                 {pastRace && <>
                   <div className={styles.field}><label htmlFor="race-result">Result</label><select className={styles.select} id="race-result" required value={result} onChange={(event) => {
@@ -158,7 +167,7 @@ export function CreateTrip() {
           <h2 className={styles.railTitle} id="next-title">What happens next</h2>
           <ol className={styles.railList}>
             <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">1</span><div><strong>Trip home is created</strong><p>Race details, dates, and status in one place.</p></div></li>
-            <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">2</span><div><strong>Add travel &amp; lodging</strong><p>Flights, hotel, and confirmation codes.</p></div></li>
+            <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">2</span><div><strong>{isLocal ? "Travel stays quiet" : "Add travel & lodging"}</strong><p>{isLocal ? "One quiet line, until you add travel." : "Flights, hotel, and confirmation codes."}</p></div></li>
             <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">3</span><div><strong>Plan the days</strong><p>Itinerary and map, day by day.</p></div></li>
             <li className={styles.railItem}><span className={styles.railNumber} aria-hidden="true">4</span><div><strong>Pack with the checklist</strong><p>Gear essentials, ready to tick off.</p></div></li>
           </ol>

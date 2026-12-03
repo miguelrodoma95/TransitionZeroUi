@@ -19,3 +19,13 @@ export function shiftDate(date: string, days: number): string {
   value.setUTCDate(value.getUTCDate() + days);
   return value.toISOString().slice(0, 10);
 }
+
+export function formatTripWindow(start: string, end: string): string {
+  const [startYear, startMonth, startDay] = start.split("-").map(Number);
+  const [endYear, endMonth, endDay] = end.split("-").map(Number);
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const weekday = (date: string) => weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  const startMonthText = startMonth !== endMonth || startYear !== endYear ? ` ${shortMonths[startMonth - 1]}` : "";
+  const startYearText = startYear !== endYear ? ` ${startYear}` : "";
+  return `${weekday(start)} ${startDay}${startMonthText}${startYearText} → ${weekday(end)} ${endDay} ${shortMonths[endMonth - 1]} ${endYear}`;
+}

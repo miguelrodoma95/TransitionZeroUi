@@ -53,9 +53,9 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         var raceEndDate = race?.NextEndDate;
         var name = request.Name is null ? $"{raceName} — {city}" : request.Name.Trim();
         if (string.IsNullOrWhiteSpace(name)) return Invalid("Trip name is required.");
-        if (request.IsLocal && (request.ArriveDate.HasValue || request.DepartDate.HasValue))
+        if (request.IsLocal && raceStartDate.HasValue && (request.ArriveDate.HasValue || request.DepartDate.HasValue))
             return Invalid("Local trip dates are derived from the race.");
-        if (!request.IsLocal && (!request.ArriveDate.HasValue || !request.DepartDate.HasValue) && !raceStartDate.HasValue)
+        if (!raceStartDate.HasValue && (!request.ArriveDate.HasValue || !request.DepartDate.HasValue))
             return Invalid("Arrival and departure dates are required when the race date is unknown.");
 
         DateOnly? arriveDate;
@@ -63,7 +63,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         try
         {
             arriveDate = request.ArriveDate ?? raceStartDate?.AddDays(-1);
-            departDate = request.IsLocal ? (raceStartDate.HasValue ? raceEndDate ?? raceStartDate : null)
+            departDate = request.IsLocal ? (raceStartDate.HasValue ? raceEndDate ?? raceStartDate : request.DepartDate)
                 : request.DepartDate ?? (raceEndDate ?? raceStartDate)?.AddDays(2);
         }
         catch (ArgumentOutOfRangeException)
