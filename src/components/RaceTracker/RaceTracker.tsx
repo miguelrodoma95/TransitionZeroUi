@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { mergeClasses } from "@fluentui/react-components";
 import { Link } from "react-router-dom";
@@ -66,6 +66,10 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
   const [showDates, setShowDates] = useState(false);
   const [arrive, setArrive] = useState("");
   const [depart, setDepart] = useState("");
+  const hintId = useId();
+  const hint = entry.status === "entered" ? "You've submitted your entry — waiting for the result."
+    : entry.status === "got-in" ? entry.linkedTripId ? "You're in. Your trip is in Planning." : "You're in."
+    : null;
 
   const run = async (action: () => Promise<void>) => {
     if (busyRef.current) return;
@@ -111,12 +115,16 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
         <RaceDateLine startDate={entry.raceStartDate} endDate={entry.raceEndDate} typicalMonth={entry.typicalMonth} entryType={entry.entryType} />
       </div>
       <div className={styles.actions}>
-        <label className={styles.statusLabel}>Entry status
-          <select className={styles.select} value={entry.status} disabled={busy} onChange={(event) => { void changeStatus(event.target.value as TrackerStatus); }}>
-            {Object.entries(TRACKER_STATUS_LABELS).map(([status, label]) =>
-              <option key={status} value={status}>{label}</option>)}
-          </select>
-        </label>
+        <div className={styles.statusControl}>
+          <label className={styles.statusLabel}>Entry status
+            <select className={styles.select} value={entry.status} disabled={busy} aria-describedby={hint ? hintId : undefined} onChange={(event) => { void changeStatus(event.target.value as TrackerStatus); }}>
+              {Object.entries(TRACKER_STATUS_LABELS).map(([status, label]) =>
+                <option key={status} value={status}>{label}</option>)}
+            </select>
+          </label>
+          {hint && <p className={styles.statusDetail} id={hintId}>{hint}</p>}
+          {entry.linkedTripId && entry.linkedTripStatus && <p className={styles.statusDetail}>Trip: {entry.linkedTripStatus === "ballot-pending" ? "Ballot pending" : "Planning"}</p>}
+        </div>
         {entry.linkedTripId ? <Link className={styles.button} to={`/trips/${encodeURIComponent(entry.linkedTripId)}`}>Open trip</Link>
           : (entry.status === "entered" || entry.status === "got-in") && <button className={styles.button} type="button" disabled={busy} onClick={() => {
             if (entry.raceStartDate) void create(); else setShowDates(true);
