@@ -207,18 +207,20 @@ The authenticated profile is stored server-side. `GET /api/profile` returns the 
 
 ## Race catalog
 
-The authenticated `GET /api/races` accepts optional `discipline`, `q` (name or city substring), and `featured=true` filters. `GET /api/races/{id}` returns one race or 404. Missing dates stay null.
+The authenticated `GET /api/races` accepts optional `discipline`, `q` (name or city substring), and `featured=true` filters. `GET /api/races/{id}` returns one race or 404. Missing dates stay null. Each race's `distanceClasses` is a non-null, canonically ordered set; `distanceLabel` remains display-only.
 
-The development catalog has already been populated; do not rerun the importer as part of normal setup. For an authorized one-time import into an empty `tz-dev` catalog, validate and then import the original seed from outside the frontend:
+The canonical seed for development and the Phase 7 production load is [race-catalog.json](scripts/race-catalog.json). It includes all 85 races, the verified major windows, and human-curated distance sets. The historical [major windows](scripts/major-entry-windows.json) and [11-race addition](scripts/verified-races-2026-12-03.json) document reconciliation; they are not separate import sources. The future item 17b refresh extractor must emit `distanceClasses` as a set; neither the importer nor the extractor should derive classes from `distanceLabel`.
+
+The development catalog has already been populated; do not rerun the importer as part of normal setup. For an authorized one-time import into an empty `tz-dev` catalog, validate and then import the checked-in seed:
 
 ```powershell
-node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed.ts --validate-only
-node scripts\import-race-catalog.cjs C:\path\to\transitionzero-race-catalog-seed.ts
+node scripts\import-race-catalog.cjs --validate-only
+node scripts\import-race-catalog.cjs
 ```
 
-The importer resolves the API's Development configuration, checks the catalog and connected database, and refuses a nonempty catalog. It combines the external 74-race seed with the checked-in [11 verified races](scripts/verified-races-2026-12-03.json). It does not run migrations or deploy. The schema migration contains no race data.
+The importer resolves the API's Development configuration, checks the catalog and connected database, and refuses a nonempty catalog. It does not run migrations or deploy. The schema migration contains no race data.
 
-The checked-in [major entry window seed](scripts/major-entry-windows.json) is applied by the original import mapping on top of the external catalog seed. Keep it with that seed when preparing the Phase 7 production catalog load. The seven rows were verified against official race pages on 2026-12-03; their dates are organizer-local calendar dates. After applying the nullable `AddRaceResultsDate` migration to `tz-dev` with the guard above, an authorized development update is:
+The seven major windows were verified against official race pages on 2026-12-03; their dates are organizer-local calendar dates. An authorized development update is:
 
 ```powershell
 node scripts\import-race-catalog.cjs --update-majors
@@ -232,7 +234,15 @@ To add the checked-in 11-race seed to an existing development catalog without ch
 node scripts\import-race-catalog.cjs --insert-missing
 ```
 
-This mode checks both the configured and connected database are `tz-dev`, inserts only missing IDs, and reports each skipped existing ID. Never run it against production. The Phase 7 production catalog load must include both checked-in seed files alongside the external original seed.
+This mode checks both the configured and connected database are `tz-dev`, inserts only missing IDs, and reports each skipped existing ID. Never run it against production.
+
+After applying `AddRaceDistanceClasses` using the migration guard above, synchronize only the distance sets for an existing, complete `tz-dev` catalog:
+
+```powershell
+node scripts\import-race-catalog.cjs --sync-distances
+```
+
+The sync checks the configured and connected database, requires the seed and database to contain the same 85 IDs, and updates the child rows transactionally without changing the race records.
 
 The HTTP integration checks use a test authentication scheme, not a real user login:
 

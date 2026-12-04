@@ -6,7 +6,7 @@ namespace TransitionZero.Api.Services;
 /// <summary>A race in the public catalog.</summary>
 public sealed record RaceEventResponse(
     string Id, string Name, string Discipline, string? Series, string City, string Country,
-    string DistanceLabel, string EntryType, DateOnly? NextDate, DateOnly? NextEndDate,
+    string DistanceLabel, string[] DistanceClasses, string EntryType, DateOnly? NextDate, DateOnly? NextEndDate,
     int TypicalMonth, DateTimeOffset? EntryOpensAt, DateTimeOffset? EntryClosesAt, DateOnly? ResultsDate,
     string? OfficialUrl, int? FeaturedRank);
 
@@ -20,7 +20,8 @@ public sealed class RaceCatalogService(AppDbContext db) : IRaceCatalogService
 {
     private static readonly System.Linq.Expressions.Expression<Func<RaceEvent, RaceEventResponse>> Projection =
         race => new RaceEventResponse(race.Id, race.Name, race.Discipline, race.Series,
-            race.City, race.Country, race.DistanceLabel, race.EntryType, race.NextDate,
+            race.City, race.Country, race.DistanceLabel,
+            race.Classes.OrderBy(item => item.SortOrder).Select(item => item.Class).ToArray(), race.EntryType, race.NextDate,
             race.NextEndDate, race.TypicalMonth, race.EntryOpensAt, race.EntryClosesAt, race.ResultsDate,
             race.OfficialUrl, race.FeaturedRank);
 

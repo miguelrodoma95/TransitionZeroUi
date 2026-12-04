@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
+
 namespace TransitionZero.Api.Data;
 
 public sealed class RaceEvent
@@ -20,4 +23,15 @@ public sealed class RaceEvent
     public int? FeaturedRank { get; set; }
     public required string Source { get; set; }
     public DateOnly LastVerified { get; set; }
+    [NotMapped]
+    public List<string>? DistanceClasses { get; set; }
+    [JsonIgnore]
+    public List<RaceDistanceClass> Classes { get; set; } = [];
+}
+
+public sealed class RaceDistanceClass
+{
+    public required string RaceId { get; set; }
+    public required string Class { get; set; }
+    public int SortOrder { get; set; }
 }

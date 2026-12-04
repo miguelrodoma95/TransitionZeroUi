@@ -78,6 +78,15 @@ try
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
     Check(all.Length == 85, "total count");
+    Check(all.All(item => item.GetProperty("distanceClasses").ValueKind == JsonValueKind.Array), "distance classes are arrays");
+    Check(all.Single(item => item.GetProperty("id").GetString() == "tri-lake-wilderness-triathlon")
+        .GetProperty("distanceClasses").EnumerateArray().Select(value => value.GetString())
+        .SequenceEqual(new[] { "sprint", "olympic" }), "multi-distance canonical order");
+    Check(all.Single(item => item.GetProperty("id").GetString() == "hyrox-chicago")
+        .GetProperty("distanceClasses").GetArrayLength() == 0, "HYROX has no distance classes");
+    var eugene = await client.GetFromJsonAsync<JsonElement>("/api/races/run-eugene-marathon");
+    Check(eugene.GetProperty("distanceClasses").EnumerateArray().Select(value => value.GetString())
+        .SequenceEqual(new[] { "half", "marathon" }), "single race distance classes");
     Check(all.Count(x => x.GetProperty("nextDate").ValueKind != JsonValueKind.Null) == 61, "dated count");
     string[] newIds = ["run-eugene-marathon", "tri-703-victoria", "run-seattle-marathon-summer-events",
         "tri-lake-wilderness-triathlon", "run-runx-seattle", "tri-seafair-triathlon", "swim-fat-salmon",
@@ -153,7 +162,7 @@ try
     var combined = await GetArray("/api/races?discipline=run&q=london&featured=true");
     Check(combined.Length == 1 && combined[0].GetProperty("id").GetString() == "run-london-marathon", "combined filters");
     var race = await client.GetFromJsonAsync<JsonElement>("/api/races/run-london-marathon");
-    string[] fields = ["id", "name", "discipline", "series", "city", "country", "distanceLabel",
+    string[] fields = ["id", "name", "discipline", "series", "city", "country", "distanceLabel", "distanceClasses",
         "entryType", "nextDate", "nextEndDate", "typicalMonth", "entryOpensAt",
         "entryClosesAt", "resultsDate", "officialUrl", "featuredRank"];
     Check(race.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(fields.Order()), "exact contract");
