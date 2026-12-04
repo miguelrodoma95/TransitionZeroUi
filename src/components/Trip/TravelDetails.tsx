@@ -9,6 +9,7 @@ import type { AthleteProfile } from "../../types";
 import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { useTripStyles } from "./Trip.styles";
 import { LocationPicker, pickedCoordinates } from "./LocationPicker";
+import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 
 type Collections = { travel: TravelSegment[]; lodging: Lodging[]; crew: CrewMember[] };
 type Collection = keyof Collections;
@@ -160,7 +161,7 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange, isLo
         {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{controls("travel", item.id)}
       </div>)}</div>
       {editing?.collection === "travel" && <form key={editing.id ?? "new-travel"} className={`${styles.fields} ${styles.editForm}`} onSubmit={(event) => { void save(event); }}>
-        <div className={styles.field}><label htmlFor="travel-type">Type</label><select className={styles.select} id="travel-type" value={type} onChange={(event) => setType(event.target.value as TravelInput["type"])}><option value="flight">Flight</option><option value="train">Train</option><option value="drive">Drive</option></select></div>
+        <div className={styles.field}><label htmlFor="travel-type">Type</label><SharedDropdown id="travel-type" value={type} onChange={setType} options={[{ value: "flight", label: "Flight" }, { value: "train", label: "Train" }, { value: "drive", label: "Drive" }]} /></div>
         {type !== "drive" && <div className={styles.dateFields}>{field("Carrier (optional)", "carrier", travelItem?.carrier)}{field("Number (optional)", "number", travelItem?.number)}</div>}
         <div className={styles.dateFields}><div className={styles.field}><label htmlFor="travel-from">From</label><input id="travel-from" name="fromLocation" required value={fromLocation} onChange={(event) => setFromLocation(event.target.value)} /></div>{field("To", "toLocation", travelItem?.toLocation, "text", true)}</div>
         <div className={styles.dateFields}>{field("Depart", "departAt", travelItem?.departAt, "datetime-local", true)}{field("Arrive", "arriveAt", travelItem?.arriveAt, "datetime-local", true)}</div>

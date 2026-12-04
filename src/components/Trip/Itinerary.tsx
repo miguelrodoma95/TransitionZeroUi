@@ -13,6 +13,7 @@ import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { localToday } from "./tripDates";
 import { useTripStyles } from "./Trip.styles";
 import { LocationPicker, pickedCoordinates } from "./LocationPicker";
+import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 
 const tags: { value: UserTag; label: string }[] = [
   { value: "travel", label: "Travel" }, { value: "lodging", label: "Lodging" },
@@ -228,7 +229,7 @@ export function Itinerary({ trip, overview, onTripUpdated }: { trip: Trip; overv
     {field("Title", "title", edit.item?.title, "text", true)}
     {field("Date", "date", edit.item?.date ?? edit.date, "date", true)}
     <div className={styles.dateFields}>{field("Start time (optional)", "startTime", edit.item?.startTime, "time")}{field("End time (optional)", "endTime", edit.item?.endTime, "time")}</div>
-    <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><select className={styles.select} id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""} aria-invalid={fieldErrors.tag ? true : undefined} aria-describedby={fieldErrors.tag ? "itinerary-tag-error" : undefined}><option value="">No tag</option>{tags.map((tag) => <option key={tag.value} value={tag.value}>{tag.label}</option>)}</select>{fieldErrors.tag && <p id="itinerary-tag-error" className={styles.error} role="alert">{fieldErrors.tag}</p>}</div>
+    <div className={styles.field}><label htmlFor="itinerary-tag">Tag (optional)</label><SharedDropdown id="itinerary-tag" name="tag" defaultValue={edit.item?.tag ?? ""} invalid={Boolean(fieldErrors.tag)} describedBy={fieldErrors.tag ? "itinerary-tag-error" : undefined} options={[{ value: "", label: "No tag" }, ...tags]} />{fieldErrors.tag && <p id="itinerary-tag-error" className={styles.error} role="alert">{fieldErrors.tag}</p>}</div>
     <LocationPicker tripId={trip.id} id="itinerary-location" name="location" label="Location (optional)" initialValue={edit.item?.location} onPick={setPreview} />
     {edit.item?.geocodeStatus === "unresolved" && <p className={styles.note}>Address not found — no map pin.</p>}
     <div className={styles.field}><label htmlFor="itinerary-details">Details (optional)</label><textarea id="itinerary-details" name="details" defaultValue={edit.item?.details ?? ""} /></div>

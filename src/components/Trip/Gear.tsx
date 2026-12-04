@@ -9,6 +9,7 @@ import { getRace } from "../../services/raceCatalog";
 import type { Trip } from "../../services/tripsService";
 import type { Discipline } from "../../types";
 import { useTripStyles } from "./Trip.styles";
+import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 
 const categories: Record<Discipline | "generic", string[]> = {
   run: ["Race Kit", "Nutrition", "Clothing", "Documents", "Health & Care"],
@@ -27,9 +28,19 @@ export function Gear({ trip, overview }: { trip: Trip; overview: boolean }) {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<GearItem | "new" | null>(null);
+  const [category, setCategory] = useState("");
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [newCategoryError, setNewCategoryError] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<string[]>([]);
+
+  const beginEditing = (item: GearItem | "new") => {
+    setEditing(item); setCategory(item === "new" ? "" : item.category);
+    setAddingCategory(false); setCategoryName(""); setNewCategoryError("");
+    setConfirming(null); setError("");
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,6 +68,7 @@ export function Gear({ trip, overview }: { trip: Trip; overview: boolean }) {
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing || busy) return;
+    if (addingCategory) { setNewCategoryError("Add or cancel the new category before saving."); return; }
     const data = new FormData(event.currentTarget);
     const input = { name: String(data.get("name") ?? "").trim(), category: String(data.get("category") ?? "").trim() };
     if (!input.name || !input.category) { setError("Enter a name and category."); return; }
@@ -108,7 +120,8 @@ export function Gear({ trip, overview }: { trip: Trip; overview: boolean }) {
     <p className={styles.note}>{summary}</p>
   </section>;
 
-  const suggestions = [...new Set([...items.map((item) => item.category), ...(discipline ? categories[discipline] ?? [] : [])])];
+  const suggestions = [...new Set([...(discipline ? categories[discipline] : []), ...items.map((item) => item.category)])];
+  const categoryChoices = category && !suggestions.includes(category) ? [...suggestions, category] : suggestions;
   const groups = new Map<string, GearItem[]>();
   for (const item of [...items].sort((a, b) => a.creationOrder - b.creationOrder)) {
     const group = groups.get(item.category) ?? [];
@@ -116,13 +129,28 @@ export function Gear({ trip, overview }: { trip: Trip; overview: boolean }) {
   }
   const form = (value: GearItem | "new") => <form className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void save(event); }}>
     <div className={styles.field}><label htmlFor="gear-name">Name</label><input id="gear-name" name="name" required maxLength={120} defaultValue={value === "new" ? "" : value.name} /></div>
-    <div className={styles.field}><label htmlFor="gear-category">Category</label><input id="gear-category" name="category" required maxLength={60} list="gear-categories" defaultValue={value === "new" ? "" : value.category} /></div>
+    <div className={styles.field}>
+      <label htmlFor={addingCategory ? "gear-new-category" : "gear-category"}>{addingCategory ? "Category name" : "Category"}</label>
+      {addingCategory ? <>
+        <input id="gear-new-category" maxLength={60} value={categoryName} autoFocus onChange={(event) => { setCategoryName(event.target.value); setNewCategoryError(""); }} />
+        {newCategoryError && <p className={styles.error} role="alert">{newCategoryError}</p>}
+        <div className={styles.actions}>
+          <button type="button" className={styles.button} onClick={() => {
+            const name = categoryName.trim();
+            if (!name) { setNewCategoryError("Enter a category name."); return; }
+            setCategory(name); setAddingCategory(false); setCategoryName(""); setNewCategoryError("");
+          }}>Add category</button>
+          <button type="button" className={styles.link} onClick={() => { setAddingCategory(false); setCategoryName(""); setNewCategoryError(""); }}>Cancel</button>
+        </div>
+      </> : <SharedDropdown id="gear-category" name="category" required value={category} placeholder="Select a category"
+        options={categoryChoices.map((choice) => ({ value: choice, label: choice }))} onChange={setCategory}
+        action={{ label: "+ New category…", onSelect: () => { setAddingCategory(true); setCategoryName(""); setNewCategoryError(""); } }} />}
+    </div>
     <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => { setEditing(null); setError(""); }}>Cancel</button></div>
   </form>;
 
   return <section className={mergeClasses(styles.panel, styles.travelSection)}>
-    <div className={styles.sectionHeader}><h2>Gear</h2><button type="button" className={styles.link} onClick={() => { setEditing("new"); setConfirming(null); setError(""); }}>+ Add item</button></div>
-    <datalist id="gear-categories">{suggestions.map((category) => <option key={category} value={category} />)}</datalist>
+    <div className={styles.sectionHeader}><h2>Gear</h2><button type="button" className={styles.link} onClick={() => beginEditing("new")}>+ Add item</button></div>
     {categoryError && <p role="status" className={styles.note}>Could not load race category suggestions: {categoryError}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {items.length > 0 ? <div className={styles.gearProgress}>
@@ -140,7 +168,7 @@ export function Gear({ trip, overview }: { trip: Trip; overview: boolean }) {
           <span>{item.name}</span>
         </label>
         {confirming === item.id ? <div className={styles.actions}><span>Delete this item?</span><button className={styles.deleteLink} type="button" disabled={busy} onClick={() => { void remove(); }}>Delete</button><button className={styles.link} type="button" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button></div>
-          : <div className={styles.actions}><button className={styles.link} type="button" disabled={pending.includes(item.id) || busy} onClick={() => { setEditing(item); setConfirming(null); setError(""); }}>Edit</button><button className={styles.deleteLink} type="button" disabled={pending.includes(item.id) || busy} onClick={() => { setConfirming(item.id); setEditing(null); setError(""); }}>Remove</button></div>}
+          : <div className={styles.actions}><button className={styles.link} type="button" disabled={pending.includes(item.id) || busy} onClick={() => beginEditing(item)}>Edit</button><button className={styles.deleteLink} type="button" disabled={pending.includes(item.id) || busy} onClick={() => { setConfirming(item.id); setEditing(null); setError(""); }}>Remove</button></div>}
         {editing !== "new" && editing?.id === item.id && form(editing)}
       </div>)}
     </section>)}

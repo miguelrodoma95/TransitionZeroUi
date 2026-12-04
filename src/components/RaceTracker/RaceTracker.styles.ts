@@ -18,7 +18,7 @@ export const useRaceTrackerStyles = makeStyles({
   statusLabel: { display: "flex", alignItems: "center", gap: "12px", color: "#5b6b7a", fontSize: "12px", fontWeight: 600, whiteSpace: "nowrap" },
   statusNotes: { display: "grid", gap: "5px", marginTop: "8px" },
   statusDetail: { margin: 0, color: "#5b6b7a", fontSize: "12px", lineHeight: 1.4 },
-  select: { minHeight: "44px", padding: "0 10px", border: "1px solid #cbd5e1", borderRadius: "6px", backgroundColor: "#fff", color: "#0f2338", fontSize: "13px" },
+  statusDropdown: { width: "150px" },
   button: { display: "inline-flex", alignItems: "center", justifyContent: "center", minHeight: "44px", border: 0, borderRadius: "6px", padding: "0 16px", backgroundColor: "#132c46", color: "#fff", fontSize: "13px", fontWeight: 600, textDecorationLine: "none", cursor: "pointer", "&:disabled": { opacity: .6, cursor: "wait" } },
   link: { minHeight: "40px", padding: "0 4px", border: 0, backgroundColor: "transparent", color: "#365d70", fontSize: "13px", fontWeight: 600, cursor: "pointer", textDecorationLine: "underline", "&:disabled": { opacity: .6, cursor: "wait" } },
   delete: { color: "#a32d2d" },

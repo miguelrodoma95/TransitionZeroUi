@@ -12,6 +12,7 @@ import { useTripStyles } from "./Trip.styles";
 import { localToday } from "./tripDates";
 import { TravelModeControl } from "./TravelModeControl";
 import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
+import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 
 export function CreateTrip() {
   const styles = useTripStyles();
@@ -151,10 +152,7 @@ export function CreateTrip() {
                   ? <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>
                   : (!manual || raceDate) && <p className={styles.note}>Prefilled from the race dates. Adjust them for travel days.</p>}</>}
                 {pastRace && <>
-                  <div className={styles.field}><label htmlFor="race-result">Result</label><select className={styles.select} id="race-result" required value={result} onChange={(event) => {
-                    const value = event.target.value;
-                    if (value === "" || value === "finished" || value === "dnf" || value === "dns") setResult(value);
-                  }}><option value="">Select a result</option><option value="finished">Finished</option><option value="dnf">DNF</option><option value="dns">DNS</option></select></div>
+                  <div className={styles.field}><label htmlFor="race-result">Result</label><SharedDropdown id="race-result" required value={result} onChange={setResult} options={[{ value: "", label: "Select a result" }, { value: "finished", label: "Finished" }, { value: "dnf", label: "DNF" }, { value: "dns", label: "DNS" }]} /></div>
                   {result === "finished" && <div className={styles.field}><label htmlFor="finish-time">Finish time (optional)</label><input id="finish-time" placeholder="H:MM:SS" value={finishTime} onChange={(event) => setFinishTime(event.target.value)} /></div>}
                 </>}
                 {error && <p className={styles.error} role="alert">{error}</p>}

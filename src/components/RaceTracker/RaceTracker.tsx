@@ -9,6 +9,7 @@ import type { TrackerEntry, TrackerStatus } from "../../services/trackerService"
 import { createTrip, deleteTrip } from "../../services/tripsService";
 import { RaceDateLine } from "../RacePicker/RaceDateLine";
 import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
+import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 import { TravelModeControl } from "../Trip/TravelModeControl";
 import { useRaceTrackerStyles } from "./RaceTracker.styles";
 
@@ -71,6 +72,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
   const [depart, setDepart] = useState("");
   const [isLocal, setIsLocal] = useState(false);
   const hintId = useId();
+  const statusLabelId = useId();
   const hint = entry.status === "entered" ? "You've submitted your entry — waiting for the result."
     : entry.status === "got-in" ? entry.linkedTripId ? "You're in. Your trip is in Planning." : "You're in."
     : null;
@@ -128,12 +130,11 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
         <OfficialSiteLink url={entry.officialUrl} className={styles.officialSite} />
       </div>
       <div className={styles.rowActions}>
-        <label className={styles.statusLabel}>Entry status
-          <select className={styles.select} value={entry.status} disabled={busy} aria-describedby={hint ? hintId : undefined} onChange={(event) => { void changeStatus(event.target.value as TrackerStatus); }}>
-            {Object.entries(TRACKER_STATUS_LABELS).map(([status, label]) =>
-              <option key={status} value={status}>{label}</option>)}
-          </select>
-        </label>
+        <div className={styles.statusLabel}><span id={statusLabelId}>Entry status</span>
+          <SharedDropdown value={entry.status} disabled={busy} labelledBy={statusLabelId} describedBy={hint ? hintId : undefined}
+            className={styles.statusDropdown} options={(Object.keys(TRACKER_STATUS_LABELS) as TrackerStatus[]).map((status) => ({ value: status, label: TRACKER_STATUS_LABELS[status] }))}
+            onChange={(status) => { void changeStatus(status); }} />
+        </div>
         {entry.linkedTripId ? <Link className={styles.button} to={`/trips/${encodeURIComponent(entry.linkedTripId)}`}>Open trip</Link>
           : (entry.status === "entered" || entry.status === "got-in") && <button className={styles.button} type="button" disabled={busy} onClick={() => {
               if (entry.raceStartDate || isLocal) void create(); else setShowDates(true);
