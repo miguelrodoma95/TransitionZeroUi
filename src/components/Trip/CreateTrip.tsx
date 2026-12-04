@@ -11,6 +11,7 @@ import { getAuthErrorMessage } from "../../services/authService";
 import { useTripStyles } from "./Trip.styles";
 import { localToday } from "./tripDates";
 import { TravelModeControl } from "./TravelModeControl";
+import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
 
 export function CreateTrip() {
   const styles = useTripStyles();
@@ -126,7 +127,7 @@ export function CreateTrip() {
                   {race.series !== null && <span className={styles.raceEyebrow}>{race.series}</span>}
                   <h2 className={styles.raceName}>{race.name}</h2>
                   <p className={styles.meta}>{race.city}, {race.country} · {race.distanceLabel}</p>
-                  <div className={styles.dateLine}>{race.nextDate ? <span className={styles.exact}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span> : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}</div>
+                  <div className={styles.dateLine}>{race.nextDate ? <span className={styles.exact}>{formatRaceDate(race.nextDate, race.nextEndDate)}</span> : <span className={styles.usual}>Usually in {raceMonths[race.typicalMonth - 1]}</span>}<OfficialSiteLink url={race.officialUrl} className={styles.officialSiteOnDark} /></div>
                   <div className={styles.raceFooter}>
                     <span>Wrong race?</span>
                     <Link to="/races" className={styles.changeRace}>Change race</Link>

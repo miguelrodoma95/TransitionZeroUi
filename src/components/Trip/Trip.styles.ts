@@ -9,6 +9,8 @@ export const useTripStyles = makeStyles({
   createTitle: { fontSize: "clamp(30px, 4vw, 40px)", letterSpacing: "-.035em", lineHeight: 1.15, margin: "0 0 20px", fontWeight: 700, "& em": { color: "#23664e", fontFamily: "Georgia, serif", fontWeight: 400 } },
   title: { fontSize: "clamp(34px, 5vw, 48px)", letterSpacing: "-.04em", lineHeight: 1.1, margin: "12px 0", fontWeight: 650, "& em": { fontFamily: "Georgia, serif", fontWeight: 400 } },
   subtitle: { color: "#69798a", lineHeight: 1.6, margin: "0 0 34px" },
+  officialSite: { color: "#365d70", fontSize: "13px", fontWeight: 600, textDecorationLine: "underline", textUnderlineOffset: "3px" },
+  officialSiteOnDark: { color: "#9bd5bb", fontSize: "13px", fontWeight: 600, textDecorationLine: "underline", textUnderlineOffset: "3px" },
   layout: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 300px", gap: "24px", alignItems: "start", "@media (max-width: 760px)": { gridTemplateColumns: "1fr" } },
   panel: { backgroundColor: "#fff", border: "1px solid #e6e8e7", borderRadius: "10px", padding: "26px", boxShadow: "0 4px 20px rgba(15,35,56,.04)" },
   sectionHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", "& h2": { margin: 0, fontSize: "16px" } },

@@ -14,6 +14,7 @@ import { TravelDetails } from "./TravelDetails";
 import { Itinerary } from "./Itinerary";
 import { Gear } from "./Gear";
 import type { AthleteProfile } from "../../types";
+import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
 
 export function TripLanding({ profile, onProfileChange, travelTab = false, itineraryTab = false, gearTab = false }: {
   profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void; travelTab?: boolean; itineraryTab?: boolean; gearTab?: boolean;
@@ -99,7 +100,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
             <h1 className={styles.title}>{trip.name}</h1>
             {!editing && <button className={styles.link} type="button" onClick={startEditing}>Edit</button>}
           </div>
-          <p className={styles.subtitle}>{trip.raceName} · {trip.city} · {raceDate}</p>
+          <p className={styles.subtitle}>{trip.raceName} · {trip.city} · {raceDate}{trip.officialUrl !== null && <> · <OfficialSiteLink url={trip.officialUrl} className={styles.officialSite} /></>}</p>
           <div className={styles.detailStatus}>
             <span className={mergeClasses(styles.pill, trip.status === "ballot-pending" ? styles.pending : styles.planning)}>{trip.status === "ballot-pending" ? "Ballot pending" : "Planning"}</span>
             {tripDate && tripDate < localToday() && <TripResultPrompt trip={trip} onSaved={(updated) => setTrip((current) => current && current.id === updated.id ? { ...current, result: updated.result, finishTime: updated.finishTime, resultPromptDismissedAt: updated.resultPromptDismissedAt } : current)} />}

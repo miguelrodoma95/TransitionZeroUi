@@ -8,6 +8,7 @@ import { deleteTrackerEntry, getTrackerEntries, TRACKER_STATUS_LABELS, updateTra
 import type { TrackerEntry, TrackerStatus } from "../../services/trackerService";
 import { createTrip, deleteTrip } from "../../services/tripsService";
 import { RaceDateLine } from "../RacePicker/RaceDateLine";
+import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
 import { TravelModeControl } from "../Trip/TravelModeControl";
 import { useRaceTrackerStyles } from "./RaceTracker.styles";
 
@@ -124,6 +125,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
           {windowLabel} · {formatEntryWindow(entry.entryOpensAt, entry.entryClosesAt, repeatWindowMonth)}
         </p>}
         {entry.status === "entered" && entry.resultsDate && <p className={styles.meta}>Results {formatResultsDate(entry.resultsDate)}</p>}
+        <OfficialSiteLink url={entry.officialUrl} className={styles.officialSite} />
       </div>
       <div className={styles.rowActions}>
         <label className={styles.statusLabel}>Entry status
