@@ -7,6 +7,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<RaceEvent> RaceEvents => Set<RaceEvent>();
+    public DbSet<RaceDistanceClass> RaceDistanceClasses => Set<RaceDistanceClass>();
     public DbSet<UserDiscipline> UserDisciplines => Set<UserDiscipline>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<TrackerEntry> TrackerEntries => Set<TrackerEntry>();
@@ -21,6 +22,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         base.OnModelCreating(builder);
         builder.Entity<RaceEvent>().HasKey(race => race.Id);
+        builder.Entity<RaceDistanceClass>(entity =>
+        {
+            entity.HasKey(item => new { item.RaceId, item.Class });
+            entity.Property(item => item.Class).HasMaxLength(32);
+            entity.HasOne<RaceEvent>().WithMany(race => race.Classes).HasForeignKey(item => item.RaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<UserDiscipline>(entity =>
         {
             entity.HasKey(item => new { item.UserId, item.Discipline });

@@ -13,6 +13,14 @@ public static class RaceCatalogImport
         "run-london-marathon", "run-tokyo-marathon", "run-boston-marathon",
         "run-sydney-marathon", "run-berlin-marathon", "run-chicago-marathon", "run-nyc-marathon"
     ];
+    private static readonly Dictionary<string, string[]> DistanceClasses = new(StringComparer.Ordinal)
+    {
+        ["run"] = ["5k", "10k", "half", "marathon", "ultra"],
+        ["triathlon"] = ["sprint", "olympic", "70.3", "full"],
+        ["swim"] = ["1k", "2k", "5k", "10k-plus"],
+        ["cycling"] = ["under-100k", "100k-plus", "160k-plus"],
+        ["hyrox"] = []
+    };
 
     public static async Task RunAsync(string[] args, string connectionString)
     {
@@ -68,6 +76,27 @@ public static class RaceCatalogImport
         if (races.Count == 0 || races.Any(r => string.IsNullOrWhiteSpace(r.Id)) ||
             races.Select(r => r.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != races.Count)
             throw new InvalidOperationException("Race import must contain distinct, nonempty IDs.");
+        foreach (var race in races)
+        {
+            if (!DistanceClasses.TryGetValue(race.Discipline, out var allowed) || race.DistanceClasses is null ||
+                !race.DistanceClasses.SequenceEqual(allowed.Where(race.DistanceClasses.Contains)))
+                throw new InvalidOperationException($"Invalid or unordered distance classes for {race.Id}.");
+            race.Classes = race.DistanceClasses.Select((value, index) =>
+                new RaceDistanceClass { RaceId = race.Id, Class = value, SortOrder = index }).ToList();
+        }
+        if (args.Contains("--sync-race-distances"))
+        {
+            var storedIds = await db.RaceEvents.Select(race => race.Id).ToListAsync();
+            if (races.Count != 85 || !storedIds.ToHashSet(StringComparer.Ordinal).SetEquals(races.Select(race => race.Id)))
+                throw new InvalidOperationException("Distance sync requires the exact 85 catalog IDs.");
+            db.RaceDistanceClasses.RemoveRange(await db.RaceDistanceClasses.ToListAsync());
+            await db.SaveChangesAsync();
+            db.RaceDistanceClasses.AddRange(races.SelectMany(race => race.Classes));
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            Console.WriteLine($"Synced distance classes for {races.Count} races in tz-dev.");
+            return;
+        }
         if (args.Contains("--insert-missing-races"))
         {
             var inserted = 0;

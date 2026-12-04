@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, Search, X } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
 import { getRaces } from "../../services/raceCatalog";
-import type { RaceDiscipline, RaceEvent } from "../../services/raceCatalog";
+import type { RaceDiscipline, RaceDistanceClass, RaceEvent } from "../../services/raceCatalog";
 import { useRacePickerStyles } from "./RacePicker.styles";
 import { RaceDateLine } from "./RaceDateLine";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
@@ -18,11 +18,22 @@ const filters: { value: RaceDiscipline | null; label: string }[] = [
   { value: "hyrox", label: "HYROX" }, { value: "run", label: "Run" },
   { value: "swim", label: "Swim" }, { value: "triathlon", label: "Triathlon" },
 ];
+const distances: Record<Exclude<RaceDiscipline, "hyrox">, { value: RaceDistanceClass; label: string }[]> = {
+  run: [{ value: "5k", label: "5K" }, { value: "10k", label: "10K" },
+    { value: "half", label: "Half" }, { value: "marathon", label: "Marathon" }, { value: "ultra", label: "Ultra" }],
+  triathlon: [{ value: "sprint", label: "Sprint" }, { value: "olympic", label: "Olympic" },
+    { value: "70.3", label: "70.3" }, { value: "full", label: "Full" }],
+  swim: [{ value: "1k", label: "1K" }, { value: "2k", label: "2K" },
+    { value: "5k", label: "5K" }, { value: "10k-plus", label: "10K+" }],
+  cycling: [{ value: "under-100k", label: "Under 100K" }, { value: "100k-plus", label: "100K+" },
+    { value: "160k-plus", label: "160K+" }],
+};
 export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const styles = useRacePickerStyles();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [discipline, setDiscipline] = useState<RaceDiscipline | null>(null);
+  const [distance, setDistance] = useState<RaceDistanceClass | null>(null);
   const [location, setLocation] = useState("");
   const [initial, setInitial] = useState<RaceEvent[] | null>(null);
   const initialRequestRef = useRef<Promise<RaceEvent[]> | null>(null);
@@ -125,8 +136,11 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
 
   const countries = [...new Set((initial ?? []).map((race) => race.country))].sort((a, b) => a.localeCompare(b));
   const matching = debouncedQuery || discipline ? results : initial ?? [];
-  const visible = (location ? matching.filter((race) => race.country === location) : matching)
+  const visible = matching.filter((race) => (!location || race.country === location) &&
+    (!distance || race.distanceClasses.includes(distance)))
     .slice().sort((a, b) => a.name.localeCompare(b.name));
+  const distanceOptions = discipline && discipline !== "hyrox" ? distances[discipline] : [];
+  const distanceLabel = distanceOptions.find((option) => option.value === distance)?.label;
   const popular = (initial ?? []).filter((race) => race.featuredRank !== null)
     .sort((a, b) => a.featuredRank! - b.featuredRank!);
   const all = [...(initial ?? [])].sort((a, b) => a.name.localeCompare(b.name));
@@ -152,7 +166,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
             {filters.map((filter) => (
               <label key={filter.label} className={mergeClasses(styles.filter, discipline === filter.value && styles.filterSelected)}>
                 <input type="radio" name={`race-discipline-${variant}`} checked={discipline === filter.value}
-                  onChange={() => setDiscipline(filter.value)} />
+                  onChange={() => { setDiscipline(filter.value); setDistance(null); }} />
                 {filter.label}
               </label>
             ))}
@@ -160,12 +174,21 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
           <SharedDropdown className={styles.location} labelledBy={`race-location-label-${variant}`} value={location} onChange={setLocation}
             disabled={!initial} options={[{ value: "", label: "All locations" }, ...countries.map((country) => ({ value: country, label: country }))]} />
           <span id={`race-location-label-${variant}`} className={styles.srOnly}>Location</span>
+          {distanceOptions.length > 0 && <div className={mergeClasses(styles.filters, styles.distanceRow)} role="radiogroup" aria-label="Filter by distance">
+            {[{ value: null, label: "Any distance" }, ...distanceOptions].map((option) => (
+              <label key={option.label} className={mergeClasses(styles.filter, styles.distanceFilter, distance === option.value && styles.distanceSelected)}>
+                <input type="radio" name={`race-distance-${variant}`} checked={distance === option.value}
+                  onChange={() => setDistance(option.value)} />
+                {option.label}
+              </label>
+            ))}
+          </div>}
         </div>
         <div className={styles.countRow}>
           <p className={styles.count} aria-live="polite">
-            {!isLoading && !error && `${visible.length} races${discipline ? ` · ${filters.find((filter) => filter.value === discipline)?.label}` : ""}${location ? ` · ${location}` : ""}${trimmedQuery ? ` · matching "${trimmedQuery}"` : ""}`}
+            {!isLoading && !error && `${visible.length} races${discipline ? ` · ${filters.find((filter) => filter.value === discipline)?.label}` : ""}${distanceLabel ? ` · ${distanceLabel}` : ""}${location ? ` · ${location}` : ""}${trimmedQuery ? ` · matching "${trimmedQuery}"` : ""}`}
           </p>
-          {resultsMode && <button className={styles.clear} type="button" onClick={() => { setQuery(""); setDiscipline(null); setLocation(""); }}>Clear search &amp; filters</button>}
+          {resultsMode && <button className={styles.clear} type="button" onClick={() => { setQuery(""); setDiscipline(null); setDistance(null); setLocation(""); }}>Clear search &amp; filters</button>}
         </div>
       </div>
       {selectionError && <p className={styles.selectionError} role="alert">We couldn't select that race. Please try again.</p>}

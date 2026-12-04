@@ -425,6 +425,23 @@ namespace TransitionZero.Api.Data.Migrations
                     b.ToTable("Lodgings");
                 });
 
+            modelBuilder.Entity("TransitionZero.Api.Data.RaceDistanceClass", b =>
+                {
+                    b.Property<string>("RaceId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Class")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("RaceId", "Class");
+
+                    b.ToTable("RaceDistanceClasses");
+                });
+
             modelBuilder.Entity("TransitionZero.Api.Data.RaceEvent", b =>
                 {
                     b.Property<string>("Id")
@@ -786,6 +803,15 @@ namespace TransitionZero.Api.Data.Migrations
                     b.Navigation("Trip");
                 });
 
+            modelBuilder.Entity("TransitionZero.Api.Data.RaceDistanceClass", b =>
+                {
+                    b.HasOne("TransitionZero.Api.Data.RaceEvent", null)
+                        .WithMany("Classes")
+                        .HasForeignKey("RaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TransitionZero.Api.Data.TrackerEntry", b =>
                 {
                     b.HasOne("TransitionZero.Api.Data.RaceEvent", "Race")
@@ -850,6 +876,11 @@ namespace TransitionZero.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TransitionZero.Api.Data.RaceEvent", b =>
+                {
+                    b.Navigation("Classes");
                 });
 #pragma warning restore 612, 618
         }
