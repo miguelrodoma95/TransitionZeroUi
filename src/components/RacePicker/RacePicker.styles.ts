@@ -53,8 +53,12 @@ export const useRacePickerStyles = makeStyles({
     "& button": { display: "grid", placeItems: "center", width: "44px", height: "44px", border: 0, backgroundColor: "transparent", color: "#64748b", cursor: "pointer" },
   },
   onboardingSearch: { height: "48px" },
-  filters: { display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "16px", paddingBottom: "3px",
+  filterRow: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "12px", marginTop: "16px",
+    "@media (max-width: 600px)": { display: "block" } },
+  filters: { display: "flex", flexWrap: "wrap", gap: "8px", paddingBottom: "3px",
     "@media (max-width: 600px)": { flexWrap: "nowrap", overflowX: "auto" } },
+  location: { width: "200px", "@media (max-width: 600px)": { width: "100%", marginTop: "10px" } },
+  srOnly: { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
   filter: {
     position: "relative",
     display: "inline-flex",
@@ -74,7 +78,8 @@ export const useRacePickerStyles = makeStyles({
     "&:focus-within": { outline: "3px solid #8fc5ae", outlineOffset: "2px" },
   },
   filterSelected: { backgroundColor: "#132c46", ...shorthands.borderColor("#132c46"), color: "#fff" },
-  count: { minHeight: "18px", margin: "13px 0 0", color: "#64748b", fontSize: "13px" },
+  countRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginTop: "13px" },
+  count: { minHeight: "18px", margin: 0, color: "#64748b", fontSize: "13px" },
   list: {
     display: "grid",
     alignContent: "start",

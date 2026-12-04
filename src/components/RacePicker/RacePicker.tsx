@@ -5,6 +5,7 @@ import { getRaces } from "../../services/raceCatalog";
 import type { RaceDiscipline, RaceEvent } from "../../services/raceCatalog";
 import { useRacePickerStyles } from "./RacePicker.styles";
 import { RaceDateLine } from "./RaceDateLine";
+import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 
 export type RaceIntent = "plan" | "track";
 export interface RacePickerProps {
@@ -22,8 +23,8 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [discipline, setDiscipline] = useState<RaceDiscipline | null>(null);
+  const [location, setLocation] = useState("");
   const [initial, setInitial] = useState<RaceEvent[] | null>(null);
-  const initialRef = useRef<RaceEvent[] | null>(null);
   const initialRequestRef = useRef<Promise<RaceEvent[]> | null>(null);
   const [results, setResults] = useState<RaceEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +34,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const busyRef = useRef(false);
   const [retry, setRetry] = useState(0);
   const trimmedQuery = query.trim();
-  const resultsMode = Boolean(trimmedQuery || discipline);
+  const resultsMode = Boolean(trimmedQuery || discipline || location);
   const waitingForDebounce = trimmedQuery !== debouncedQuery;
 
   useEffect(() => {
@@ -49,9 +50,8 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     if (waitingForDebounce) return;
     const controller = new AbortController();
     let active = true;
-    const isInitial = !debouncedQuery && !discipline;
-    if (isInitial && initialRef.current) {
-      setInitial(initialRef.current);
+    const isInitial = !initial;
+    if (!isInitial && !debouncedQuery && !discipline) {
       setLoading(false);
       setError(false);
       return () => { active = false; };
@@ -59,10 +59,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     setLoading(true);
     setError(false);
     if (isInitial && !initialRequestRef.current) {
-      initialRequestRef.current = getRaces(null, "", controller.signal).then((races) => {
-        initialRef.current = races;
-        return races;
-      }).catch((failure: unknown) => {
+      initialRequestRef.current = getRaces(null, "", controller.signal).catch((failure: unknown) => {
         initialRequestRef.current = null;
         throw failure;
       });
@@ -86,7 +83,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
       active = false;
       if (!isInitial) controller.abort();
     };
-  }, [debouncedQuery, discipline, retry, waitingForDebounce]);
+  }, [debouncedQuery, discipline, initial, retry, waitingForDebounce]);
 
   const selectRace = async (race: RaceEvent, rowKey: string) => {
     if (busyRef.current) return;
@@ -126,7 +123,10 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     );
   };
 
-  const visible = resultsMode ? [...results].sort((a, b) => a.name.localeCompare(b.name)) : initial ?? [];
+  const countries = [...new Set((initial ?? []).map((race) => race.country))].sort((a, b) => a.localeCompare(b));
+  const matching = debouncedQuery || discipline ? results : initial ?? [];
+  const visible = (location ? matching.filter((race) => race.country === location) : matching)
+    .slice().sort((a, b) => a.name.localeCompare(b.name));
   const popular = (initial ?? []).filter((race) => race.featuredRank !== null)
     .sort((a, b) => a.featuredRank! - b.featuredRank!);
   const all = [...(initial ?? [])].sort((a, b) => a.name.localeCompare(b.name));
@@ -147,24 +147,32 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
           <input aria-label="Search by race or city" placeholder="Search by race or city" value={query} onChange={(event) => setQuery(event.target.value)} />
           {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")}><X size={18} /></button>}
         </div>
-        <div className={styles.filters} role="radiogroup" aria-label="Filter by discipline">
-          {filters.map((filter) => (
-            <label key={filter.label} className={mergeClasses(styles.filter, discipline === filter.value && styles.filterSelected)}>
-              <input type="radio" name={`race-discipline-${variant}`} checked={discipline === filter.value}
-                onChange={() => setDiscipline(filter.value)} />
-              {filter.label}
-            </label>
-          ))}
+        <div className={styles.filterRow}>
+          <div className={styles.filters} role="radiogroup" aria-label="Filter by discipline">
+            {filters.map((filter) => (
+              <label key={filter.label} className={mergeClasses(styles.filter, discipline === filter.value && styles.filterSelected)}>
+                <input type="radio" name={`race-discipline-${variant}`} checked={discipline === filter.value}
+                  onChange={() => setDiscipline(filter.value)} />
+                {filter.label}
+              </label>
+            ))}
+          </div>
+          <SharedDropdown className={styles.location} labelledBy={`race-location-label-${variant}`} value={location} onChange={setLocation}
+            disabled={!initial} options={[{ value: "", label: "All locations" }, ...countries.map((country) => ({ value: country, label: country }))]} />
+          <span id={`race-location-label-${variant}`} className={styles.srOnly}>Location</span>
         </div>
-        <p className={styles.count} aria-live="polite">
-          {!isLoading && !error && `${visible.length} races${resultsMode && trimmedQuery ? ` matching "${trimmedQuery}"` : ""}`}
-        </p>
+        <div className={styles.countRow}>
+          <p className={styles.count} aria-live="polite">
+            {!isLoading && !error && `${visible.length} races${discipline ? ` · ${filters.find((filter) => filter.value === discipline)?.label}` : ""}${location ? ` · ${location}` : ""}${trimmedQuery ? ` · matching "${trimmedQuery}"` : ""}`}
+          </p>
+          {resultsMode && <button className={styles.clear} type="button" onClick={() => { setQuery(""); setDiscipline(null); setLocation(""); }}>Clear search &amp; filters</button>}
+        </div>
       </div>
       {selectionError && <p className={styles.selectionError} role="alert">We couldn't select that race. Please try again.</p>}
       <div className={mergeClasses(styles.list, variant === "onboarding" && styles.onboardingList)} aria-busy={isLoading}>
         {isLoading ? <div className={styles.rows}>{Array.from({ length: 6 }, (_, index) => <div key={index} className={styles.skeleton} aria-hidden="true"><span /><span /><span /></div>)}</div>
           : error ? <div className={styles.state}><h3>We couldn't load the race catalog.</h3><p>Check your connection and try again.</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
-          : resultsMode && visible.length === 0 ? <div className={styles.state}><h3>No races match that search.</h3><p>Try a city or a series name, or clear the discipline filter to see the full catalog.</p><button className={styles.clear} type="button" onClick={() => { setQuery(""); setDiscipline(null); }}>Clear search &amp; filters</button></div>
+          : resultsMode && visible.length === 0 ? <div className={styles.state}><h3>No races match those filters.</h3><p>Try a different search or clear the filters to see the full catalog.</p></div>
           : resultsMode ? <section><h3 className={styles.sectionTitle}>RESULTS</h3><div className={styles.rows}>{visible.map((race) => renderRow(race, "results"))}</div></section>
           : <><section><h3 className={styles.sectionTitle}>POPULAR</h3><div className={mergeClasses(styles.rows, variant === "dashboard" && styles.popularGrid)}>{popular.map((race) => renderRow(race, "popular"))}</div></section>
             <section><h3 className={styles.sectionTitle}>ALL RACES</h3><div className={styles.rows}>{all.map((race) => renderRow(race, "all"))}</div></section></>}
