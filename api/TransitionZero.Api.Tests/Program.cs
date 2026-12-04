@@ -819,7 +819,7 @@ try
             var trip = await response.Content.ReadFromJsonAsync<JsonElement>();
             var tripId = trip.GetProperty("id").GetGuid();
             string[] tripFields = ["id", "raceId", "trackerEntryId", "status", "name", "raceName", "city",
-                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime", "resultPromptDismissedAt", "isLocal", "typicalMonth"];
+                "country", "raceStartDate", "raceEndDate", "arriveDate", "departDate", "result", "finishTime", "resultPromptDismissedAt", "isLocal", "typicalMonth", "officialUrl"];
             Check(trip.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(tripFields.Order()), "trip response shape");
             Check(trip.GetProperty("status").GetString() == "planning" &&
                 trip.GetProperty("name").GetString() == "HYROX Chicago — Chicago" &&
@@ -918,8 +918,19 @@ try
             Check(manual.StatusCode == HttpStatusCode.Created && manualTrip.GetProperty("status").GetString() == "planning" &&
                 manualTrip.GetProperty("raceName").GetString() == "Local race" && manualTrip.GetProperty("city").GetString() == "Seattle" &&
                 manualTrip.GetProperty("raceId").ValueKind == JsonValueKind.Null &&
+                manualTrip.GetProperty("officialUrl").ValueKind == JsonValueKind.Null &&
                 manualTrip.GetProperty("arriveDate").GetString() == "2028-04-30" &&
                 manualTrip.GetProperty("departDate").GetString() == "2028-05-03", "manual race");
+            var linkedRace = await client.PostAsJsonAsync("/api/trips", new { raceId = "run-eugene-marathon" });
+            var linkedTrip = await linkedRace.Content.ReadFromJsonAsync<JsonElement>();
+            var linkedTripId = linkedTrip.GetProperty("id").GetGuid();
+            var expectedUrl = all.Single(r => r.GetProperty("id").GetString() == "run-eugene-marathon").GetProperty("officialUrl").GetString();
+            Check(linkedRace.StatusCode == HttpStatusCode.Created && linkedTrip.GetProperty("officialUrl").GetString() == expectedUrl &&
+                (await client.GetFromJsonAsync<JsonElement>($"/api/trips/{linkedTripId}")).GetProperty("officialUrl").GetString() == expectedUrl,
+                "catalog trip create and detail carry official URL");
+            Check(trip.GetProperty("officialUrl").ValueKind == JsonValueKind.Null &&
+                persisted.GetProperty("officialUrl").ValueKind == JsonValueKind.Null, "trip without official URL stays null");
+            Check((await client.DeleteAsync($"/api/trips/{linkedTripId}")).StatusCode == HttpStatusCode.NoContent, "delete official URL trip fixture");
             Check((await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "", city = "Seattle", raceDate = "2028-05-01" } })).StatusCode == HttpStatusCode.BadRequest, "invalid manual race");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id })).StatusCode == HttpStatusCode.BadRequest, "month-only dates required");
             var monthTrip = await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, arriveDate = "2028-05-01", departDate = "2028-05-03" });
@@ -1265,7 +1276,7 @@ try
             var ballotId = ballot.GetProperty("id").GetGuid();
             string[] trackerFields = ["id", "raceId", "status", "raceName", "discipline", "city", "country",
                 "entryType", "raceStartDate", "raceEndDate", "typicalMonth", "entryOpensAt", "entryClosesAt",
-                "resultsDate", "linkedTripId", "linkedTripStatus", "creationOrder"];
+                "resultsDate", "officialUrl", "linkedTripId", "linkedTripStatus", "creationOrder"];
             Check(ballot.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(trackerFields.Order()), "tracker DTO shape");
             Check(ballot.GetProperty("raceId").GetString() == "run-london-marathon" &&
                 ballot.GetProperty("status").GetString() == "watching" &&
@@ -1315,15 +1326,20 @@ try
             {
                 var liveEntry = await CreateEntry(liveRace.Id);
                 var liveId = liveEntry.GetProperty("id").GetGuid();
+                Check(liveEntry.GetProperty("officialUrl").ValueKind == JsonValueKind.Null, "tracker without official URL stays null");
                 liveRace.EntryOpensAt = DateTimeOffset.Parse("2026-10-08T00:00:00+00:00");
                 liveRace.EntryClosesAt = DateTimeOffset.Parse("2026-10-29T00:00:00+00:00");
                 liveRace.ResultsDate = new DateOnly(2026, 12, 8);
+                liveRace.OfficialUrl = "https://example.invalid/race";
                 await db.SaveChangesAsync();
                 var liveList = (await GetArray("/api/tracker-entries")).Single(e => e.GetProperty("id").GetGuid() == liveId);
                 Check(liveList.GetProperty("entryOpensAt").GetString()![..10] == "2026-10-08" &&
                     liveList.GetProperty("entryClosesAt").GetString()![..10] == "2026-10-29" &&
                     liveList.GetProperty("resultsDate").GetString() == "2026-12-08", "tracker list reads updated catalog dates");
                 var livePatch = await SetStatus(liveId, "entered");
+                Check(liveList.GetProperty("officialUrl").GetString() == liveRace.OfficialUrl &&
+                    livePatch.GetProperty("officialUrl").GetString() == liveRace.OfficialUrl,
+                    "tracker list and update read current official URL");
                 Check(liveFields.All(field => livePatch.GetProperty(field).ToString() == liveList.GetProperty(field).ToString()),
                     "tracker update reads catalog dates");
                 Check((await client.DeleteAsync($"/api/tracker-entries/{liveId}")).StatusCode == HttpStatusCode.NoContent,

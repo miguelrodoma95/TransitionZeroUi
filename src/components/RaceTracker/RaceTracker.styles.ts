@@ -12,6 +12,7 @@ export const useRaceTrackerStyles = makeStyles({
   raceInfo: { minWidth: 0 },
   raceName: { margin: "0 0 6px", fontSize: "17px", fontWeight: 700 },
   meta: { margin: 0, color: "#69798a", fontSize: "13px" },
+  officialSite: { display: "inline-block", marginTop: "8px", color: "#23664e", fontSize: "13px", fontWeight: 600, textDecorationLine: "underline", textUnderlineOffset: "3px" },
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" },
   rowActions: { display: "flex", flexShrink: 0, alignItems: "center", gap: "12px", "@media (max-width: 600px)": { flexWrap: "wrap" } },
   statusLabel: { display: "flex", alignItems: "center", gap: "12px", color: "#5b6b7a", fontSize: "12px", fontWeight: 600, whiteSpace: "nowrap" },

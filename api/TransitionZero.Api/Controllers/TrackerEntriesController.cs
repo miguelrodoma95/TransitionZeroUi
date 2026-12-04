@@ -114,11 +114,11 @@ public sealed class TrackerEntriesController(AppDbContext db) : ControllerBase
             entry.Country ?? entry.Race.Country, entry.EntryType ?? entry.Race.EntryType,
             entry.RaceStartDate ?? entry.Race.NextDate, entry.RaceEndDate ?? entry.Race.NextEndDate,
             entry.TypicalMonth ?? entry.Race.TypicalMonth, entry.Race.EntryOpensAt, entry.Race.EntryClosesAt,
-            entry.Race.ResultsDate, trip?.Id, trip?.Status, entry.CreationOrder);
+            entry.Race.ResultsDate, entry.Race.OfficialUrl, trip?.Id, trip?.Status, entry.CreationOrder);
 }
 
 public sealed record CreateTrackerEntryRequest(string? RaceId);
 public sealed record TrackerEntryResponse(Guid Id, string RaceId, string Status, string RaceName,
     string Discipline, string City, string Country, string EntryType, DateOnly? RaceStartDate,
     DateOnly? RaceEndDate, int TypicalMonth, DateTimeOffset? EntryOpensAt, DateTimeOffset? EntryClosesAt,
-    DateOnly? ResultsDate, Guid? LinkedTripId, string? LinkedTripStatus, long CreationOrder);
+    DateOnly? ResultsDate, string? OfficialUrl, Guid? LinkedTripId, string? LinkedTripStatus, long CreationOrder);

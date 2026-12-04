@@ -25,6 +25,7 @@ export interface TrackerEntry {
   entryOpensAt: string | null;
   entryClosesAt: string | null;
   resultsDate: string | null;
+  officialUrl: string | null;
   linkedTripId: string | null;
   linkedTripStatus: "planning" | "ballot-pending" | null;
   creationOrder: number;
