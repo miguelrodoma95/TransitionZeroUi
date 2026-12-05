@@ -111,16 +111,18 @@ export default function App() {
   if (loadingProfile) return <div role="status">Loading your profile...</div>;
   if (profileError) return <div role="alert">{profileError} <button type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button> <button type="button" onClick={() => { setProfileError(""); handleSignOut(); }}>Sign out</button></div>;
 
+  const authenticated = Boolean(profile?.onboardingCompleted) && getSignedInEmail() === profile?.email.toLowerCase();
+
   return (
     <div className={styles.root}>
       <Routes>
         <Route
           path="/"
-          element={<Navigate to={getSignedInEmail() ? "/dashboard" : "/sign-in"} replace />}
+          element={<Navigate to={authenticated ? "/dashboard" : "/sign-in"} replace />}
         />
         <Route
           path="/sign-in"
-          element={<AuthPage mode="sign-in" onAuthenticated={handleAuthenticated} />}
+          element={authenticated ? <Navigate to="/dashboard" replace /> : <AuthPage mode="sign-in" onAuthenticated={handleAuthenticated} />}
         />
         <Route
           path="/sign-up"
@@ -129,7 +131,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/confirm-email" element={<ConfirmEmailPage />} />
-        <Route element={getSignedInEmail() === profile?.email.toLowerCase() && profile?.onboardingCompleted ? (
+        <Route element={authenticated && profile ? (
           <AppShell profile={profile} onSignOut={handleSignOut}><Outlet /></AppShell>
         ) : <Navigate to="/sign-in" replace />}>
           <Route path="/dashboard" element={profile && <Dashboard profile={profile} onPlanRace={() => navigate("/races")} />} />
