@@ -58,6 +58,7 @@ export const useDashboardEmptyStateStyles = makeStyles({
     justifyContent: "space-between",
     gap: "20px",
     marginBottom: "28px",
+    "& > div": { minWidth: 0 },
     "@media (max-width: 760px)": {
       alignItems: "flex-start",
       marginBottom: "23px",
@@ -86,6 +87,7 @@ export const useDashboardEmptyStateStyles = makeStyles({
     color: ink,
     fontSize: "32px",
     lineHeight: 1.15,
+    overflowWrap: "anywhere",
     fontWeight: 600,
     letterSpacing: "-.035em",
     "& em": {
