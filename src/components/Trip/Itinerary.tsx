@@ -14,6 +14,8 @@ import { localToday } from "./tripDates";
 import { useTripStyles } from "./Trip.styles";
 import { LocationPicker, pickedCoordinates } from "./LocationPicker";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
+import { DateInput } from "../DateInput/DateInput";
+import { dateAnchor } from "../DateInput/dateAnchor";
 
 const tags: { value: UserTag; label: string }[] = [
   { value: "travel", label: "Travel" }, { value: "lodging", label: "Lodging" },
@@ -181,8 +183,8 @@ export function Itinerary({ trip, overview, onTripUpdated }: { trip: Trip; overv
     {!addingDates ? <button className={styles.button} type="button" onClick={() => setAddingDates(true)}>Add dates</button>
       : <form className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void saveDates(event); }}>
         <div className={styles.dateFields}>
-          <div className={styles.field}><label htmlFor="itinerary-arrive">Arrive</label><input id="itinerary-arrive" type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></div>
-          <div className={styles.field}><label htmlFor="itinerary-depart">Depart</label><input id="itinerary-depart" type="date" required min={arrive || undefined} value={depart} onChange={(event) => setDepart(event.target.value)} /></div>
+          <div className={styles.field}><label htmlFor="itinerary-arrive">Arrive</label><DateInput id="itinerary-arrive" required value={arrive} anchor={dateAnchor(null, trip.arriveDate, trip.raceStartDate, trip.typicalMonth)} onChange={setArrive} /></div>
+          <div className={styles.field}><label htmlFor="itinerary-depart">Depart</label><DateInput id="itinerary-depart" required min={arrive || undefined} value={depart} anchor={dateAnchor(null, arrive || trip.arriveDate, trip.raceStartDate, trip.typicalMonth)} onChange={setDepart} /></div>
         </div>
         {dateError && <p className={styles.error} role="alert">{dateError}</p>}
         <div className={styles.actions}><button className={styles.button} type="submit" disabled={savingDates}>{savingDates ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={savingDates} onClick={() => { setAddingDates(false); setDateError(""); }}>Cancel</button></div>
@@ -205,7 +207,9 @@ export function Itinerary({ trip, overview, onTripUpdated }: { trip: Trip; overv
   </section>;
 
   const field = (label: string, name: keyof ItineraryInput, value: string | null | undefined, type = "text", required = false) =>
-    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label><input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} min={type === "date" ? trip.arriveDate ?? undefined : undefined} max={type === "date" ? trip.departDate ?? undefined : undefined} aria-invalid={isErrorField(name) && fieldErrors[name] ? true : undefined} aria-describedby={isErrorField(name) && fieldErrors[name] ? `itinerary-${name}-error` : undefined} />
+    <div className={styles.field}><label htmlFor={`itinerary-${name}`}>{label}</label>{type === "date"
+      ? <DateInput id={`itinerary-${name}`} name={name} required={required} defaultValue={value} min={trip.arriveDate ?? undefined} max={trip.departDate ?? undefined} anchor={dateAnchor(null, trip.arriveDate, trip.raceStartDate, trip.typicalMonth)} invalid={isErrorField(name) && Boolean(fieldErrors[name])} describedBy={isErrorField(name) && fieldErrors[name] ? `itinerary-${name}-error` : undefined} onChange={() => setFieldErrors((current) => { const next = { ...current }; delete next.date; return next; })} />
+      : <input id={`itinerary-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} aria-invalid={isErrorField(name) && fieldErrors[name] ? true : undefined} aria-describedby={isErrorField(name) && fieldErrors[name] ? `itinerary-${name}-error` : undefined} />}
       {isErrorField(name) && fieldErrors[name] && <p id={`itinerary-${name}-error`} className={styles.error} role="alert">{fieldErrors[name]}</p>}
     </div>;
   const form = (edit: Editing) => <form key={edit.item?.sourceId ?? `new-${edit.date}`} className={mergeClasses(styles.fields, styles.editForm)} onSubmit={(event) => { void save(event); }} onInvalid={(event) => {
