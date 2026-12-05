@@ -285,6 +285,14 @@ remain snapshots; catalog updates do not alter existing trips automatically.
 The nullable `typicalMonth` in trip responses comes from the current catalog
 race (or is null for manual races) and is shown for dateless trips.
 
+Trip creation rejects duplicate active editions for the same user: planning
+and ballot-pending trips conflict when their catalog race and race date match,
+including two null race dates. Manual races instead match trimmed,
+case-insensitive race names. Past trips (race date, or arrival if undated,
+before today's UTC date) and inactive statuses do not block or get blocked.
+The 409 response includes `existingTripId`; the existing tracker-entry 409
+remains unchanged.
+
 `PATCH /api/trips/{id}` updates any supplied `name`, `arriveDate`, and
 `departDate`, or switches to traveling with `isLocal: false`. At least one
 field is required, supplied values cannot be null, dates must both exist or both

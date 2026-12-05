@@ -3,6 +3,8 @@ import { LoaderCircle, Search, X } from "lucide-react";
 import { mergeClasses } from "@fluentui/react-components";
 import { getRaces } from "../../services/raceCatalog";
 import type { RaceDiscipline, RaceDistanceClass, RaceEvent } from "../../services/raceCatalog";
+import { getTrips } from "../../services/tripsService";
+import type { Trip } from "../../services/tripsService";
 import { useRacePickerStyles } from "./RacePicker.styles";
 import { RaceDateLine } from "./RaceDateLine";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
@@ -11,6 +13,7 @@ export type RaceIntent = "plan" | "track";
 export interface RacePickerProps {
   variant: "onboarding" | "dashboard";
   onSelect: (raceId: string, intent: RaceIntent) => void | Promise<void>;
+  onOpenTrip: (tripId: string) => void | Promise<void>;
 }
 
 const filters: { value: RaceDiscipline | null; label: string }[] = [
@@ -28,7 +31,7 @@ const distances: Record<Exclude<RaceDiscipline, "hyrox">, { value: RaceDistanceC
   cycling: [{ value: "under-100k", label: "Under 100K" }, { value: "100k-plus", label: "100K+" },
     { value: "160k-plus", label: "160K+" }],
 };
-export function RacePicker({ variant, onSelect }: RacePickerProps) {
+export function RacePicker({ variant, onSelect, onOpenTrip }: RacePickerProps) {
   const styles = useRacePickerStyles();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -44,9 +47,22 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const [busyRow, setBusyRow] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [retry, setRetry] = useState(0);
+  const [trips, setTrips] = useState<Trip[] | null>(null);
+  const [tripsError, setTripsError] = useState(false);
   const trimmedQuery = query.trim();
   const resultsMode = Boolean(trimmedQuery || discipline || location);
   const waitingForDebounce = trimmedQuery !== debouncedQuery;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setTrips(null); setTripsError(false);
+    getTrips(controller.signal).then((value) => {
+      if (!controller.signal.aborted) setTrips(value);
+    }).catch((failure: unknown) => {
+      if (!controller.signal.aborted) { console.error("Could not load trips", failure); setTripsError(true); }
+    });
+    return () => controller.abort();
+  }, [retry]);
 
   useEffect(() => {
     if (!trimmedQuery) {
@@ -96,14 +112,15 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     };
   }, [debouncedQuery, discipline, initial, retry, waitingForDebounce]);
 
-  const selectRace = async (race: RaceEvent, rowKey: string) => {
+  const selectRace = async (race: RaceEvent, rowKey: string, existingTrip: Trip | undefined) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusyRow(rowKey);
     setSelectionError(false);
     const intent = race.entryType === "open" ? "plan" : "track";
     try {
-      await onSelect(race.id, intent);
+      if (existingTrip) await onOpenTrip(existingTrip.id);
+      else await onSelect(race.id, intent);
     } catch (selectionFailure: unknown) {
       console.error("Could not select race", selectionFailure);
       setSelectionError(true);
@@ -117,9 +134,15 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
     const rowKey = `${section}:${race.id}`;
     const busy = busyRow === rowKey;
     const isOpen = race.entryType === "open";
+    const today = new Date().toISOString().slice(0, 10);
+    const existingTrip = isOpen ? trips?.find((trip) => trip.raceId === race.id &&
+      (trip.status === "planning" || trip.status === "ballot-pending") &&
+      trip.raceStartDate === race.nextDate &&
+      ((trip.raceStartDate ?? trip.arriveDate) === null || (trip.raceStartDate ?? trip.arriveDate)! >= today) &&
+      (race.nextDate === null || race.nextDate >= today)) : undefined;
     return (
       <button key={race.id} type="button" className={styles.row} disabled={busyRow !== null}
-        onClick={() => { void selectRace(race, rowKey); }}>
+        onClick={() => { void selectRace(race, rowKey, existingTrip); }}>
         <span className={styles.rowContent}>
           {race.series !== null && <span className={styles.series}>{race.series}</span>}
           <span className={styles.raceName}>{race.name}</span>
@@ -128,7 +151,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
         </span>
         <span className={mergeClasses(styles.cta, isOpen ? styles.ctaPrimary : styles.ctaSecondary)}>
           {busy && <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />}
-          {isOpen ? "Plan this race" : "Track it"}
+          {existingTrip ? "Open trip" : isOpen ? "Plan this race" : "Track it"}
         </span>
       </button>
     );
@@ -144,7 +167,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
   const popular = (initial ?? []).filter((race) => race.featuredRank !== null)
     .sort((a, b) => a.featuredRank! - b.featuredRank!);
   const all = [...(initial ?? [])].sort((a, b) => a.name.localeCompare(b.name));
-  const isLoading = loading || waitingForDebounce;
+  const isLoading = loading || waitingForDebounce || (!trips && !tripsError);
 
   return (
     <div className={mergeClasses(styles.root, variant === "onboarding" && styles.onboarding)}>
@@ -194,7 +217,7 @@ export function RacePicker({ variant, onSelect }: RacePickerProps) {
       {selectionError && <p className={styles.selectionError} role="alert">We couldn't select that race. Please try again.</p>}
       <div className={mergeClasses(styles.list, variant === "onboarding" && styles.onboardingList)} aria-busy={isLoading}>
         {isLoading ? <div className={styles.rows}>{Array.from({ length: 6 }, (_, index) => <div key={index} className={styles.skeleton} aria-hidden="true"><span /><span /><span /></div>)}</div>
-          : error ? <div className={styles.state}><h3>We couldn't load the race catalog.</h3><p>Check your connection and try again.</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
+          : error || tripsError ? <div className={styles.state}><h3>We couldn't load races and trips.</h3><p>Check your connection and try again.</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
           : resultsMode && visible.length === 0 ? <div className={styles.state}><h3>No races match those filters.</h3><p>Try a different search or clear the filters to see the full catalog.</p></div>
           : resultsMode ? <section><h3 className={styles.sectionTitle}>RESULTS</h3><div className={styles.rows}>{visible.map((race) => renderRow(race, "results"))}</div></section>
           : <><section><h3 className={styles.sectionTitle}>POPULAR</h3><div className={mergeClasses(styles.rows, variant === "dashboard" && styles.popularGrid)}>{popular.map((race) => renderRow(race, "popular"))}</div></section>

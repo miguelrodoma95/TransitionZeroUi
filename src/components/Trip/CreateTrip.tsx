@@ -7,7 +7,7 @@ import type { RaceEvent } from "../../services/raceCatalog";
 import { formatRaceDate, formatTripWindow, raceMonths, shiftDate } from "../../services/raceDates";
 import { createTrip, recordResult } from "../../services/tripsService";
 import type { TripResult } from "../../services/tripsService";
-import { getAuthErrorMessage } from "../../services/authService";
+import { AuthApiError, getAuthErrorMessage } from "../../services/authService";
 import { useTripStyles } from "./Trip.styles";
 import { localToday } from "./tripDates";
 import { TravelModeControl } from "./TravelModeControl";
@@ -41,6 +41,7 @@ export function CreateTrip() {
   const [arriveEdited, setArriveEdited] = useState(false);
   const [departEdited, setDepartEdited] = useState(false);
   const [error, setError] = useState("");
+  const [existingTripId, setExistingTripId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const busy = useRef(false);
   const monthOnly = !manual && race !== null && !race.nextDate;
@@ -90,7 +91,7 @@ export function CreateTrip() {
       setError("Enter a finish time in H:MM:SS or MM:SS format."); return;
     }
     busy.current = true;
-    setSubmitting(true); setError("");
+    setSubmitting(true); setError(""); setExistingTripId(null);
     let tripId = createdTripId;
     try {
       if (!tripId) {
@@ -104,7 +105,10 @@ export function CreateTrip() {
       if (pastRace && result) await recordResult(tripId, result, time);
       navigate(pastRace ? "/trips?tab=past" : `/trips/${encodeURIComponent(tripId)}`);
     } catch (failure: unknown) {
-      setError(`${tripId && pastRace ? "Trip created, but the result was not saved. Try again. " : ""}${getAuthErrorMessage(failure)}`);
+      if (failure instanceof AuthApiError && failure.status === 409 && failure.existingTripId) {
+        setExistingTripId(failure.existingTripId);
+        setError("You already have a trip for this race");
+      } else setError(`${tripId && pastRace ? "Trip created, but the result was not saved. Try again. " : ""}${getAuthErrorMessage(failure)}`);
     } finally { busy.current = false; setSubmitting(false); }
   };
 
@@ -158,7 +162,7 @@ export function CreateTrip() {
                   <div className={styles.field}><label htmlFor="race-result">Result</label><SharedDropdown id="race-result" required value={result} onChange={setResult} options={[{ value: "", label: "Select a result" }, { value: "finished", label: "Finished" }, { value: "dnf", label: "DNF" }, { value: "dns", label: "DNS" }]} /></div>
                   {result === "finished" && <div className={styles.field}><label htmlFor="finish-time">Finish time (optional)</label><input id="finish-time" placeholder="H:MM:SS" value={finishTime} onChange={(event) => setFinishTime(event.target.value)} /></div>}
                 </>}
-                {error && <p className={styles.error} role="alert">{error}</p>}
+                {error && <p className={styles.error} role="alert">{error} {existingTripId && <Link to={`/trips/${encodeURIComponent(existingTripId)}`}>Open trip</Link>}</p>}
                 <div className={styles.actions}>
                   <button className={styles.button} type="submit" disabled={submitting}>{submitting ? "Creating trip..." : "Create trip"}</button>
                 </div>

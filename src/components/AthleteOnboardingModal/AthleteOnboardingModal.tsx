@@ -13,10 +13,11 @@ interface AthleteOnboardingModalProps {
   profile: AthleteProfile;
   onSave: (displayName: string | null, disciplines: Discipline[]) => Promise<void>;
   onComplete: (selection?: { raceId: string; intent: RaceIntent }) => Promise<void>;
+  onOpenTrip: (tripId: string) => Promise<void>;
   onDismiss: () => void;
 }
 
-export function AthleteOnboardingModal({ profile, onSave, onComplete, onDismiss }: AthleteOnboardingModalProps) {
+export function AthleteOnboardingModal({ profile, onSave, onComplete, onOpenTrip, onDismiss }: AthleteOnboardingModalProps) {
   const styles = useAthleteOnboardingStyles();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const suppressCloseRef = useRef(false);
@@ -130,7 +131,8 @@ export function AthleteOnboardingModal({ profile, onSave, onComplete, onDismiss 
           </>
         ) : (
           <>
-            <RacePicker variant="onboarding" onSelect={(raceId, intent) => finish({ raceId, intent })} />
+            <RacePicker variant="onboarding" onSelect={(raceId, intent) => finish({ raceId, intent })}
+              onOpenTrip={async (tripId) => { await finish(); await onOpenTrip(tripId); }} />
             {error && <p className={styles.error} role="alert">{error}</p>}
             <div className={styles.pickerFooter}>
               <button className={styles.backButton} type="button" disabled={completing} onClick={() => { setError(""); setStep(1); }}>

@@ -135,7 +135,7 @@ export default function App() {
           <Route path="/dashboard" element={profile && <Dashboard profile={profile} onPlanRace={() => navigate("/races")} />} />
           <Route path="/races" element={
             <main className={styles.racePage}>
-              <RacePicker variant="dashboard" onSelect={async (raceId, intent) => {
+              <RacePicker variant="dashboard" onOpenTrip={(id) => navigate(`/trips/${encodeURIComponent(id)}`)} onSelect={async (raceId, intent) => {
                 if (intent === "plan") {
                   navigate(`/trips/new?raceId=${encodeURIComponent(raceId)}`);
                 } else {
@@ -161,6 +161,7 @@ export default function App() {
           profile={profile}
           onSave={async (displayName, disciplines) => { setProfile(await saveProfile(displayName, disciplines)); }}
           onComplete={handleOnboardingComplete}
+          onOpenTrip={async (id) => { navigate(`/trips/${encodeURIComponent(id)}`); }}
           onDismiss={() => {
             setProfile(null);
             navigate("/sign-in");
