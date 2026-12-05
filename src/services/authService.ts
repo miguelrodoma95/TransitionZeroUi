@@ -24,6 +24,7 @@ interface ApiProblem {
   title?: string;
   detail?: string;
   errors?: Record<string, string[]>;
+  existingTripId?: unknown;
 }
 
 export class AuthApiError extends Error {
@@ -31,6 +32,7 @@ export class AuthApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly detail?: string,
+    public readonly existingTripId?: string,
   ) {
     super(message);
     this.name = "AuthApiError";
@@ -104,7 +106,8 @@ export async function request<T>(
   if (!response.ok) {
     const problem = await readProblem(response);
     const detail = problem.detail ?? Object.values(problem.errors ?? {}).flat().join(" ");
-    throw new AuthApiError(detail || problem.title || "The request could not be completed.", response.status, problem.detail);
+    throw new AuthApiError(detail || problem.title || "The request could not be completed.", response.status, problem.detail,
+      typeof problem.existingTripId === "string" ? problem.existingTripId : undefined);
   }
 
   if (response.status === 204) return undefined as T;

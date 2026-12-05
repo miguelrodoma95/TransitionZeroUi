@@ -233,12 +233,14 @@ try
             client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
             client.DefaultRequestHeaders.Add("X-Test-User", owner);
 
+            var gearTripNumber = 0;
+            var usedGearRaces = new HashSet<string>();
             async Task<Guid> NewTrip(string? discipline = null)
             {
                 object input = discipline is null
-                    ? new { manualRace = new { name = "Gear test", city = "Chicago", raceDate = "2027-02-12" }, arriveDate = "2027-02-10", departDate = "2027-02-14" }
+                    ? new { manualRace = new { name = $"Gear test {++gearTripNumber}", city = "Chicago", raceDate = "2027-02-12" }, arriveDate = "2027-02-10", departDate = "2027-02-14" }
                     : new { raceId = all.First(x => x.GetProperty("discipline").GetString() == discipline &&
-                        x.GetProperty("entryType").GetString() == "open").GetProperty("id").GetString(),
+                        x.GetProperty("entryType").GetString() == "open" && usedGearRaces.Add(x.GetProperty("id").GetString()!)).GetProperty("id").GetString(),
                         arriveDate = "2027-02-10", departDate = "2027-02-14" };
                 var response = await client.PostAsJsonAsync("/api/trips", input);
                 Check(response.StatusCode == HttpStatusCode.Created, "gear test trip");
@@ -599,10 +601,11 @@ try
         client.DefaultRequestHeaders.Add("X-Test-User", owner);
         try
         {
+            var itineraryTripNumber = 0;
             async Task<Guid> NewTrip()
             {
                 var response = await client.PostAsJsonAsync("/api/trips", new {
-                    manualRace = new { name = "Chicago Race", city = "Chicago", raceDate = "2027-02-12" },
+                    manualRace = new { name = ++itineraryTripNumber == 1 ? "Chicago Race" : "Other Race", city = "Chicago", raceDate = "2027-02-12" },
                     arriveDate = "2027-02-10", departDate = "2027-02-14"
                 });
                 Check(response.StatusCode == HttpStatusCode.Created, "itinerary test trip");
@@ -736,9 +739,10 @@ try
             Check(profile.StatusCode == HttpStatusCode.OK && (await profile.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("homeAirport").GetString() == "SFO", "home airport saved");
             await client.PutAsJsonAsync("/api/profile", new { displayName = "Athlete", disciplines = new[] { "run" } });
             Check((await client.GetFromJsonAsync<JsonElement>("/api/profile")).GetProperty("homeAirport").GetString() == "SFO", "home airport preserved on older profile PUT");
+            var travelTripNumber = 0;
             async Task<Guid> NewTrip()
             {
-                var response = await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Test", city = "Chicago", raceDate = "2027-02-11" } });
+                var response = await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = $"Test {++travelTripNumber}", city = "Chicago", raceDate = "2027-02-11" } });
                 Check(response.StatusCode == HttpStatusCode.Created, "create travel test trip");
                 return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
             }
@@ -928,18 +932,21 @@ try
             Check(dismissedAgain.GetProperty("resultPromptDismissedAt").GetDateTimeOffset() == dismissedAt.GetDateTimeOffset(), "dismissal timestamp unchanged");
             var unaffectedTrip = await client.GetFromJsonAsync<JsonElement>($"/api/trips/{swimTrip.GetProperty("id").GetGuid()}");
             Check(unaffectedTrip.GetProperty("resultPromptDismissedAt").ValueKind == JsonValueKind.Null, "dismissal leaves other trip untouched");
+            Check((await client.DeleteAsync($"/api/trips/{swimTrip.GetProperty("id").GetGuid()}")).StatusCode == HttpStatusCode.NoContent, "remove swim fixture before alternate window");
             var customArrival = await client.PostAsJsonAsync("/api/trips",
                 new { raceId = "swim-great-north-swim", arriveDate = "2027-06-09" });
             var customArrivalTrip = await customArrival.Content.ReadFromJsonAsync<JsonElement>();
             Check(customArrival.StatusCode == HttpStatusCode.Created &&
                 customArrivalTrip.GetProperty("arriveDate").GetString() == "2027-06-09" &&
                 customArrivalTrip.GetProperty("departDate").GetString() == "2027-06-15", "multi-day custom arrival");
+            Check((await client.DeleteAsync($"/api/trips/{customArrivalTrip.GetProperty("id").GetGuid()}")).StatusCode == HttpStatusCode.NoContent, "remove custom arrival fixture");
             var customDeparture = await client.PostAsJsonAsync("/api/trips",
                 new { raceId = "swim-great-north-swim", departDate = "2027-06-16" });
             var customDepartureTrip = await customDeparture.Content.ReadFromJsonAsync<JsonElement>();
             Check(customDeparture.StatusCode == HttpStatusCode.Created &&
                 customDepartureTrip.GetProperty("arriveDate").GetString() == "2027-06-10" &&
                 customDepartureTrip.GetProperty("departDate").GetString() == "2027-06-16", "multi-day custom departure");
+            Check((await client.DeleteAsync($"/api/trips/{customDepartureTrip.GetProperty("id").GetGuid()}")).StatusCode == HttpStatusCode.NoContent, "remove custom departure fixture");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "run-london-marathon" })).StatusCode == HttpStatusCode.BadRequest, "ballot blocked");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = "unknown" })).StatusCode == HttpStatusCode.NotFound, "unknown race");
             var tracked = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = entered.Id });
@@ -988,7 +995,7 @@ try
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, name = "  " })).StatusCode == HttpStatusCode.BadRequest, "blank name");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.BadRequest, "multiple sources");
             var listed = await GetArray("/api/trips");
-            Check(listed.Length == 9 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty &&
+            Check(listed.Length == 6 && listed.All(x => x.GetProperty("id").GetGuid() != Guid.Empty &&
                 x.EnumerateObject().Select(field => field.Name).Order().SequenceEqual(tripFields.Order())), "list trips and response shape");
             var sortKeys = listed.Select(x => x.GetProperty("raceStartDate").ValueKind == JsonValueKind.Null
                 ? x.GetProperty("arriveDate").GetString()
@@ -997,6 +1004,8 @@ try
                 Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == tripId) <
                 Array.FindIndex(listed, x => x.GetProperty("id").GetGuid() == monthTripBody.GetProperty("id").GetGuid()),
                 "trip order uses arrival for undated race");
+            Check((await client.DeleteAsync($"/api/trips/{confirmedTrip.GetProperty("id").GetGuid()}")).StatusCode == HttpStatusCode.NoContent, "remove confirmed fixture before local creation");
+            Check((await client.DeleteAsync($"/api/trips/{monthTripBody.GetProperty("id").GetGuid()}")).StatusCode == HttpStatusCode.NoContent, "remove month-only fixture before local creation");
             var localPicker = await client.PostAsJsonAsync("/api/trips", new { raceId = "swim-great-north-swim", isLocal = true });
             var localPickerTrip = await localPicker.Content.ReadFromJsonAsync<JsonElement>();
             Check(localPicker.StatusCode == HttpStatusCode.Created && localPickerTrip.GetProperty("isLocal").GetBoolean() &&
@@ -1057,6 +1066,7 @@ try
             Check(localMonthTimeline.GetProperty("days").GetArrayLength() == 2 &&
                 localMonthTimeline.GetProperty("days")[0].GetProperty("date").GetString() == "2028-04-30" &&
                 localMonthTimeline.GetProperty("days")[1].GetProperty("date").GetString() == "2028-05-01", "local month-only patched timeline days");
+            Check((await client.DeleteAsync($"/api/trips/{localMonthId}")).StatusCode == HttpStatusCode.NoContent, "remove local month-only fixture before tracker creation");
             var monthEntry = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = monthOnly.Id, Status = "entered", CreatedAt = now, UpdatedAt = now };
             db.TrackerEntries.Add(monthEntry);
             await db.SaveChangesAsync();
@@ -1142,6 +1152,66 @@ try
             Check((await GetArray("/api/trips")).All(t => t.GetProperty("id").GetGuid() != trackedId), "deleted trip absent from list");
             Check(await db.TrackerEntries.AsNoTracking().AnyAsync(e => e.Id == entered.Id && e.UserId == id && e.Status == "entered"), "tracker survives deletion");
             Check((await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = entered.Id })).StatusCode == HttpStatusCode.Created, "recreate tracked trip");
+            var duplicate = await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id, isLocal = true });
+            Check(duplicate.StatusCode == HttpStatusCode.Conflict &&
+                (await duplicate.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("existingTripId").GetGuid() == tripId,
+                "same dated catalog race returns existing trip");
+            var manualDuplicate = await client.PostAsJsonAsync("/api/trips",
+                new { manualRace = new { name = "  LOCAL RACE  ", city = "Elsewhere", raceDate = "2028-05-01" } });
+            Check(manualDuplicate.StatusCode == HttpStatusCode.Conflict &&
+                (await manualDuplicate.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("existingTripId").GetGuid() == manualTrip.GetProperty("id").GetGuid(),
+                "manual duplicate uses trimmed case-insensitive race name");
+            Check((await client.PostAsJsonAsync("/api/trips",
+                new { manualRace = new { name = "Local race", city = "Seattle", raceDate = "2029-05-01" } })).StatusCode == HttpStatusCode.Created,
+                "different dated edition allowed");
+            var pastDate = DateOnly.FromDateTime(DateTime.UtcNow).AddYears(-1).ToString("yyyy-MM-dd");
+            var pastRequest = new { manualRace = new { name = "Past race", city = "Seattle", raceDate = pastDate } };
+            Check((await client.PostAsJsonAsync("/api/trips", pastRequest)).StatusCode == HttpStatusCode.Created &&
+                (await client.PostAsJsonAsync("/api/trips", pastRequest)).StatusCode == HttpStatusCode.Created &&
+                (await client.PostAsJsonAsync("/api/trips",
+                    new { manualRace = new { name = "Past race", city = "Seattle", raceDate = "2029-05-01" } })).StatusCode == HttpStatusCode.Created,
+                "past trips neither block nor are blocked");
+            Check((await client.DeleteAsync($"/api/trips/{undatedLocalId}")).StatusCode == HttpStatusCode.NoContent,
+                "remove additional undated fixture before conflict check");
+            var monthConflict = await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id, isLocal = true });
+            Check(monthConflict.StatusCode == HttpStatusCode.Conflict &&
+                (await monthConflict.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("existingTripId").GetGuid() == localMonthTrackedTrip.GetProperty("id").GetGuid(),
+                "dateless tracker trip blocks dateless direct creation");
+            var competing = await Task.WhenAll(
+                client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Concurrent race", city = "Seattle", raceDate = "2029-06-01" } }),
+                client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Concurrent race", city = "Seattle", raceDate = "2029-06-01" } }));
+            Check(competing.Count(r => r.StatusCode == HttpStatusCode.Created) == 1 &&
+                competing.Count(r => r.StatusCode == HttpStatusCode.Conflict) == 1, "concurrent duplicate direct creation");
+            var separateRace = await db.RaceEvents.FirstAsync(r => r.EntryType == "open" && r.NextDate == null && r.Id != monthOnly.Id);
+            db.Trips.Add(new Trip { Id = Guid.NewGuid(), UserId = id, RaceId = separateRace.Id, Status = "planning",
+                Name = "Dated edition", RaceName = separateRace.Name, City = separateRace.City,
+                RaceStartDate = new DateOnly(2029, 1, 1), CreatedAt = now });
+            await db.SaveChangesAsync();
+            Check((await client.PostAsJsonAsync("/api/trips", new { raceId = separateRace.Id, isLocal = true })).StatusCode == HttpStatusCode.Created,
+                "dated edition does not block dateless edition");
+            var separateTracked = new TrackerEntry { Id = Guid.NewGuid(), UserId = id, RaceId = separateRace.Id,
+                Status = "entered", CreatedAt = now, UpdatedAt = now };
+            db.TrackerEntries.Add(separateTracked);
+            await db.SaveChangesAsync();
+            var trackerConflict = await client.PostAsJsonAsync("/api/trips", new { trackerEntryId = separateTracked.Id, isLocal = true });
+            Check(trackerConflict.StatusCode == HttpStatusCode.Conflict &&
+                (await trackerConflict.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("existingTripId").ValueKind == JsonValueKind.String,
+                "direct trip blocks tracker creation");
+            db.Trips.Add(new Trip { Id = Guid.NewGuid(), UserId = id, Status = "archived", Name = "Archived",
+                RaceName = "Archived test", City = "Seattle", RaceStartDate = new DateOnly(2029, 7, 1), CreatedAt = now });
+            db.Trips.Add(new Trip { Id = Guid.NewGuid(), UserId = id, Status = "planning", Name = "Dateless manual",
+                RaceName = "Mixed edition", City = "Seattle", CreatedAt = now });
+            await db.SaveChangesAsync();
+            Check((await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Archived test", city = "Seattle", raceDate = "2029-07-01" } })).StatusCode == HttpStatusCode.Created,
+                "archived trip does not block creation");
+            Check((await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "Mixed edition", city = "Seattle", raceDate = "2029-07-01" } })).StatusCode == HttpStatusCode.Created,
+                "dateless edition does not block dated edition");
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", otherId);
+            Check((await client.PostAsJsonAsync("/api/trips", new { raceId = chicago.Id })).StatusCode == HttpStatusCode.Created,
+                "another user's trip does not block creation");
+            client.DefaultRequestHeaders.Remove("X-Test-User");
+            client.DefaultRequestHeaders.Add("X-Test-User", id);
             Console.WriteLine("Passed: trip auth, Chicago and Great North Swim defaults, London tracker defaults, custom dates, row, ballot, unknown race, tracker statuses/ownership/duplicate, manual, month-only, ordering, validation, GET isolation.");
         }
         finally

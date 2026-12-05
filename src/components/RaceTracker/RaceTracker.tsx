@@ -78,6 +78,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState("");
+  const [existingTripId, setExistingTripId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [prompt, setPrompt] = useState<"got-in" | "didnt-get-in" | null>(null);
   const [showDates, setShowDates] = useState(false);
@@ -96,9 +97,14 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
 
   const run = async (action: () => Promise<void>) => {
     if (busyRef.current) return;
-    busyRef.current = true; setBusy(true); setError("");
+    busyRef.current = true; setBusy(true); setError(""); setExistingTripId(null);
     try { await action(); }
-    catch (failure: unknown) { setError(getAuthErrorMessage(failure)); }
+    catch (failure: unknown) {
+      if (failure instanceof AuthApiError && failure.status === 409 && failure.existingTripId) {
+        setError("You already have a trip for this race");
+        setExistingTripId(failure.existingTripId);
+      } else setError(getAuthErrorMessage(failure));
+    }
     finally { busyRef.current = false; setBusy(false); }
   };
 
@@ -116,7 +122,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
       onUpdate({ ...entry, linkedTripId: trip.id, linkedTripStatus: trip.status });
       setShowDates(false);
     } catch (failure) {
-      if (failure instanceof AuthApiError && failure.status === 409) {
+      if (failure instanceof AuthApiError && failure.status === 409 && !failure.existingTripId) {
         const latest = await onRefresh();
         if (latest?.linkedTripId) { setShowDates(false); return; }
       }
@@ -188,6 +194,6 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
         <button className={styles.link} type="button" disabled={busy} onClick={() => { setConfirmDelete(false); setError(""); }}>Cancel</button>
       </div>
     </div>}
-    {error && <p className={styles.error} role="alert">{error}</p>}
+    {error && <p className={styles.error} role="alert">{error} {existingTripId && <Link to={`/trips/${encodeURIComponent(existingTripId)}`}>Open trip</Link>}</p>}
   </article>;
 }

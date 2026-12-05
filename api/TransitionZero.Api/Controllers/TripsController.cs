@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Data;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -72,6 +73,36 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
         }
         if (departDate < arriveDate) return Invalid("Departure date must be on or after arrival date.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        // Serialize trip creation for this user, including requests from different creation paths.
+        var owner = await db.Users.FromSqlInterpolated($"SELECT * FROM AspNetUsers WITH (UPDLOCK, HOLDLOCK) WHERE Id = {userId}")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (owner is null) return Unauthorized();
+        if (request.TrackerEntryId.HasValue &&
+            await db.Trips.AnyAsync(t => t.TrackerEntryId == request.TrackerEntryId, cancellationToken))
+            return Conflict(new ProblemDetails { Title = "A trip already exists for this tracker entry.", Status = 409 });
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var effectiveDate = raceStartDate ?? arriveDate;
+        if (!effectiveDate.HasValue || effectiveDate >= today)
+        {
+            var candidates = db.Trips.AsNoTracking().Where(t => t.UserId == userId &&
+                (t.Status == "planning" || t.Status == "ballot-pending") &&
+                t.RaceStartDate == raceStartDate &&
+                ((t.RaceStartDate ?? t.ArriveDate) == null || (t.RaceStartDate ?? t.ArriveDate) >= today));
+            candidates = race is not null
+                ? candidates.Where(t => t.RaceId == race.Id)
+                : candidates.Where(t => t.RaceId == null && t.RaceName.Trim().ToLower() == raceName.ToLowerInvariant());
+            var existingId = await candidates.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id)
+                .Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
+            if (existingId is { } id)
+            {
+                var problem = new ProblemDetails { Title = "You already have a trip for this race", Status = 409 };
+                problem.Extensions["existingTripId"] = id;
+                return Conflict(problem);
+            }
+        }
+
         var trip = new Trip
         {
             Id = Guid.NewGuid(), UserId = userId, RaceId = race?.Id, Race = race,
@@ -92,6 +123,7 @@ public sealed class TripsController(AppDbContext db) : ControllerBase
                 throw;
             return Conflict(new ProblemDetails { Title = "A trip already exists for this tracker entry.", Status = 409 });
         }
+        await transaction.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = trip.Id }, ToResponse(trip));
     }
 

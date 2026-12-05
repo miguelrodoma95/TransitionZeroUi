@@ -38,6 +38,13 @@ function json(body, status = 200) {
 
 const tokens = { accessToken: "new-access", refreshToken: "new-refresh", expiresIn: 3600, tokenType: "Bearer" };
 
+test("duplicate-trip problem preserves its existing trip ID", async () => {
+  const { auth } = await setup(Date.now() + 600_000);
+  globalThis.fetch = async () => json({ title: "You already have a trip for this race", existingTripId: "trip-123" }, 409);
+  await assert.rejects(auth.request("/api/trips", {}, true), (error) =>
+    error instanceof auth.AuthApiError && error.status === 409 && error.existingTripId === "trip-123");
+});
+
 test("expired access is refreshed once before parallel data requests", async () => {
   const { auth, values } = await setup();
   const calls = [];
