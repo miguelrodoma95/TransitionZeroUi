@@ -308,6 +308,13 @@ entered or confirmed entry can create a linked trip; changing a linked
 ballot-pending entry to `got-in` moves the trip to planning. Changing it to
 `didnt-get-in` offers a choice to remove or keep the ballot-pending trip.
 Removing an entry keeps its linked trip as a regular trip.
+The tracker groups entries by status: Watching, Entered, Got in, then Didn't
+get in. Watching sorts by entry opening, then undated windows by race date or
+next typical-month occurrence; Entered sorts by result date, then race date.
+Got in sorts by race date ascending and Didn't get in by race date descending.
+Unknown dates follow known dates and names break ties. The dashboard's tracker
+card shows the nearest upcoming opening or result, or the first tracker row
+when no upcoming event is dated.
 
 ## Travel and lodging
 
