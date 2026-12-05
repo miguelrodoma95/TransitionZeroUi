@@ -11,7 +11,7 @@ using TransitionZero.Api.Data;
 namespace TransitionZero.Api.Services;
 
 public sealed record GeocodeResult(bool Resolved, double? Latitude, double? Longitude, string? FormattedAddress);
-public sealed record GeocodeContext(string City, string CityQuery, string SourceText);
+public sealed record GeocodeContext(string City, string CityQuery, string SourceText, bool RequireRaceMatch = false);
 
 public interface IMapGeocodingService
 {
@@ -31,6 +31,7 @@ public sealed class MapGeocodingService(
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var normalizedQuery = Normalize(query);
         if (normalizedQuery.Length == 0) return null;
+        if (context?.RequireRaceMatch == true) normalizedQuery = $"race|{normalizedQuery}";
         if (normalizedQuery.Length > MaxIndexedQueryLength)
         {
             logger.LogWarning("Skipping Azure Maps geocoding because the normalized query exceeds the cache index limit.");
@@ -39,7 +40,8 @@ public sealed class MapGeocodingService(
 
         var cached = await db.GeocodeCache.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Query == normalizedQuery, cancellationToken);
-        if (cached is not null && !NeedsCityRetry(ToResult(cached), context?.City)) return ToResult(cached);
+        if (cached is not null && (context?.RequireRaceMatch == true || !NeedsCityRetry(ToResult(cached), context?.City)))
+            return ToResult(cached);
 
         if (tokenService.ClientId is not { } clientId)
         {
@@ -51,13 +53,24 @@ public sealed class MapGeocodingService(
         try
         {
             var token = await tokenService.GetTokenAsync(cancellationToken);
-            result = cached is null
-                ? await SearchAsync("address", query, token.AccessToken, clientId, null, null, cancellationToken)
-                : ToResult(cached);
-            if (NeedsCityRetry(result, context?.City))
+            if (context?.RequireRaceMatch == true)
             {
-                var city = await GeocodeAsync(context!.CityQuery, cancellationToken);
-                result = await SearchAsync("fuzzy", query, token.AccessToken, clientId, city, context.SourceText, cancellationToken);
+                var city = await GeocodeAsync(context.CityQuery, cancellationToken);
+                if (city is not { Resolved: true, Latitude: { }, Longitude: { } }) return null;
+                result = await SearchAsync("fuzzy", query, token.AccessToken, clientId, city, context.SourceText,
+                    cancellationToken, context.CityQuery);
+                if (!NearCity(result, city)) result = new GeocodeResult(false, null, null, null);
+            }
+            else
+            {
+                result = cached is null
+                    ? await SearchAsync("address", query, token.AccessToken, clientId, null, null, cancellationToken)
+                    : ToResult(cached);
+                if (NeedsCityRetry(result, context?.City))
+                {
+                    var city = await GeocodeAsync(context!.CityQuery, cancellationToken);
+                    result = await SearchAsync("fuzzy", query, token.AccessToken, clientId, city, context.SourceText, cancellationToken);
+                }
             }
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -103,7 +116,7 @@ public sealed class MapGeocodingService(
     }
 
     private async Task<GeocodeResult> SearchAsync(string kind, string query, string token, string clientId,
-        GeocodeResult? city, string? sourceText, CancellationToken cancellationToken)
+        GeocodeResult? city, string? sourceText, CancellationToken cancellationToken, string? excludedText = null)
     {
         var uri = $"https://atlas.microsoft.com/search/{kind}/json?api-version=1.0&limit=1&query={Uri.EscapeDataString(query)}";
         if (city is { Resolved: true, Latitude: { } latitude, Longitude: { } longitude })
@@ -115,7 +128,7 @@ public sealed class MapGeocodingService(
         response.EnsureSuccessStatusCode();
         var search = await response.Content.ReadFromJsonAsync<SearchResponse>(cancellationToken: cancellationToken);
         var first = search?.Results?.FirstOrDefault();
-        return first?.Position is { } position && (sourceText is null || MatchesSource(sourceText, first))
+        return first?.Position is { } position && (sourceText is null || MatchesSource(sourceText, first, excludedText))
             ? new GeocodeResult(true, position.Latitude, position.Longitude, first.Address?.FormattedAddress)
             : new GeocodeResult(false, null, null, null);
     }
@@ -129,14 +142,28 @@ public sealed class MapGeocodingService(
             !parts.Skip(1).Any(part => part.Trim().StartsWith(city.Trim() + " ", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool MatchesSource(string sourceText, SearchResult result)
+    private static bool MatchesSource(string sourceText, SearchResult result, string? excludedText)
     {
         static string[] Words(string value) => Regex.Matches(value, @"[\p{L}\p{Nd}]+")
             .Select(match => match.Value.ToLowerInvariant()).ToArray();
+        var excluded = excludedText is null ? [] : Words(excludedText);
         var significant = Words(sourceText.Split(',')[0])
-            .Where(word => word.Length >= 3 || word.All(char.IsDigit));
+            .Where(word => (word.Length >= 3 || word.All(char.IsDigit)) &&
+                (excludedText is null || (word.Any(char.IsLetter) && !excluded.Contains(word, StringComparer.Ordinal))));
         var found = Words($"{result.Poi?.Name} {result.Address?.FormattedAddress}");
         return significant.Any(word => found.Contains(word, StringComparer.Ordinal));
+    }
+
+    private static bool NearCity(GeocodeResult result, GeocodeResult city)
+    {
+        if (result is not { Resolved: true, Latitude: { } lat, Longitude: { } lon } ||
+            city is not { Resolved: true, Latitude: { } cityLat, Longitude: { } cityLon }) return false;
+        static double Radians(double degrees) => degrees * Math.PI / 180;
+        var dLat = Radians(lat - cityLat);
+        var dLon = Radians(lon - cityLon);
+        var a = Math.Pow(Math.Sin(dLat / 2), 2) +
+            Math.Cos(Radians(lat)) * Math.Cos(Radians(cityLat)) * Math.Pow(Math.Sin(dLon / 2), 2);
+        return 2 * 6371 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1))) <= 50;
     }
 
     private static string Normalize(string query) =>

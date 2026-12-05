@@ -380,3 +380,6 @@ are stored on save. Free text falls back to trip-city-biased geocoding, with
 results cached, including unresolved searches. `GET /api/trips/{tripId}/map-pins` projects
 existing lodging, itinerary-item, and race locations as pins. Travel segments
 are not pinned in V1.
+Race pins search the race name with its city and country, accepting a matching
+result near the city; otherwise they retain the city pin. Races whose venue is
+not discoverable from their name remain at city precision.

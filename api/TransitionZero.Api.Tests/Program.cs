@@ -572,6 +572,67 @@ try
             Check(pins.All(pin => pin.GetProperty("sourceId").ValueKind != JsonValueKind.String ||
                 pin.GetProperty("sourceId").GetGuid() != lodgingId), "cleared lodging pin removed");
 
+            var cityName = $"FixtureCity{Guid.NewGuid():N}";
+            var raceFixture = new Trip { Id = Guid.NewGuid(), UserId = owner, Status = "planning", Name = "Race pin",
+                RaceName = "Pioneer Marathon", City = cityName, Country = "USA", CreatedAt = DateTimeOffset.UtcNow };
+            var cityKey = $"{cityName}, USA".ToLowerInvariant();
+            var raceKeys = new[] { "Pioneer Marathon", "Remote Unique", $"Unknown Unique {cityName}" }
+                .Select(name => $"race|{name} {cityName} USA".ToLowerInvariant()).ToArray();
+            db.Trips.Add(raceFixture);
+            db.GeocodeCache.Add(new GeocodeCache { Id = Guid.NewGuid(), Query = cityKey, Status = "resolved",
+                Latitude = 41.88, Longitude = -87.63, FormattedAddress = $"{cityName}, USA", CreatedAtUtc = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            try
+            {
+                var mode = 0;
+                var requests = new List<string>();
+                using var handler = new FakeMapHandler(request =>
+                {
+                    requests.Add(Uri.UnescapeDataString(request.RequestUri!.ToString()));
+                    if (mode == 3) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                    var poi = mode == 0 ? "Pioneer Marathon" : mode == 1 ? "Remote Unique" : "Different Place";
+                    var lat = mode == 1 ? 45.0 : 41.91;
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new {
+                        results = new[] { new { position = new { lat, lon = -87.63 },
+                            poi = new { name = poi }, address = new { freeformAddress = $"{cityName}, USA" } } }
+                    }) };
+                });
+                using var mapClient = new HttpClient(handler);
+                var tokenService = scope.ServiceProvider.GetRequiredService<AzureMapsTokenService>();
+                var service = new MapGeocodingService(scope.ServiceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>(),
+                    mapClient, tokenService, scope.ServiceProvider.GetRequiredService<ILogger<MapGeocodingService>>());
+                var controller = new MapPinsController(db, tokenService, service)
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext {
+                        User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, owner)], "test"))
+                    } }
+                };
+                async Task<MapPinResponse> RacePin()
+                {
+                    var result = await controller.GetPins(raceFixture.Id, CancellationToken.None);
+                    return ((List<MapPinResponse>)((OkObjectResult)result).Value!).Single(pin => pin.Kind == "race");
+                }
+                var venue = await RacePin();
+                Check(venue.Latitude == 41.91 && requests.Count == 1 &&
+                    requests[0].Contains($"query=Pioneer Marathon {cityName} USA", StringComparison.Ordinal) &&
+                    requests[0].Contains("/search/fuzzy/", StringComparison.Ordinal),
+                    "race query selects matching nearby venue");
+                Check((await RacePin()).Latitude == 41.91 && requests.Count == 1,
+                    "validated race geocode uses cache");
+                mode = 1; raceFixture.RaceName = "Remote Unique"; await db.SaveChangesAsync();
+                Check((await RacePin()).Latitude == 41.88, "distant race result falls back to city");
+                mode = 2; raceFixture.RaceName = $"Unknown Unique {cityName}"; await db.SaveChangesAsync();
+                Check((await RacePin()).Latitude == 41.88, "city name alone does not match race; falls back to city");
+                Check(await db.GeocodeCache.AsNoTracking().CountAsync(x => raceKeys.Contains(x.Query)) == 3,
+                    "race searches use isolated cache entries");
+                mode = 3; raceFixture.RaceName = "Failure Unique"; await db.SaveChangesAsync();
+                Check((await RacePin()).Latitude == 41.88, "race search failure falls back to city");
+            }
+            finally
+            {
+                await db.GeocodeCache.Where(x => x.Query == cityKey || raceKeys.Contains(x.Query)).ExecuteDeleteAsync();
+            }
+
             Check((await client.DeleteAsync(root)).StatusCode == HttpStatusCode.NoContent, "map trip cascade delete");
             db.ChangeTracker.Clear();
             Check(!await db.Lodgings.AnyAsync(entry => entry.TripId == trip) &&
@@ -1806,6 +1867,13 @@ public sealed class MissingRaceLookupInterceptor : DbCommandInterceptor
             command.CommandText += " AND 1 = 0";
             Applied = true;
         }
+
         return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
     }
+}
+
+public sealed class FakeMapHandler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(response(request));
 }
