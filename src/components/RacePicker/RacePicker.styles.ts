@@ -128,10 +128,6 @@ export const useRacePickerStyles = makeStyles({
   skeleton: {
     minHeight: "112px", display: "grid", alignContent: "center", gap: "10px", padding: "20px",
     border: "1px solid #e2e8f0", borderRadius: "10px", backgroundColor: "#fff",
-    animationName: { from: { opacity: .5 }, to: { opacity: 1 } }, animationDuration: "1s",
-    animationDirection: "alternate", animationIterationCount: "infinite",
-    "& span": { height: "10px", width: "65%", borderRadius: "5px", backgroundColor: "#e2e8f0" },
-    "& span:first-child": { width: "30%" }, "& span:last-child": { width: "45%" },
   },
   state: {
     textAlign: "center", padding: "44px 20px", backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px",

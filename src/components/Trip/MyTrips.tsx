@@ -6,6 +6,7 @@ import { getAuthErrorMessage } from "../../services/authService";
 import { formatRaceDate } from "../../services/raceDates";
 import { getTrips } from "../../services/tripsService";
 import type { Trip } from "../../services/tripsService";
+import { TripListSkeleton } from "../Skeleton/PageSkeletons";
 import { daysUntil, formatCountdown, localToday, unannouncedTripDate } from "./tripDates";
 import { useMyTripsStyles } from "./MyTrips.styles";
 import { TripResultPrompt } from "./TripResultPrompt";
@@ -50,7 +51,7 @@ export function MyTrips() {
         {past && <Link to="/trips/new?past=1" className={styles.add}>+ Add a past race</Link>}
       </div>
       <section id="trips-panel" role="tabpanel" aria-labelledby={past ? "past-tab" : "upcoming-tab"}>
-        {loading ? <p role="status">Loading your trips...</p>
+        {loading ? <TripListSkeleton />
           : error ? <div role="alert"><p>{error}</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
           : past ? history.length === 0 ? <div className={styles.empty}><p>No past races yet.</p></div>
             : <div className={styles.list}>{history.map((trip) => <PastTrip key={trip.id} trip={trip} onSaved={(updated) => setTrips((current) => current.map((item) => item.id === updated.id ? updated : item))} />)}</div>

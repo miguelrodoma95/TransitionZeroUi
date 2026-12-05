@@ -6,6 +6,7 @@ import type { RaceDiscipline, RaceDistanceClass, RaceEvent } from "../../service
 import { getTrips } from "../../services/tripsService";
 import type { Trip } from "../../services/tripsService";
 import { useRacePickerStyles } from "./RacePicker.styles";
+import { Skeleton } from "../Skeleton/Skeleton";
 import { RaceDateLine } from "./RaceDateLine";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 
@@ -216,7 +217,7 @@ export function RacePicker({ variant, onSelect, onOpenTrip }: RacePickerProps) {
       </div>
       {selectionError && <p className={styles.selectionError} role="alert">We couldn't select that race. Please try again.</p>}
       <div className={mergeClasses(styles.list, variant === "onboarding" && styles.onboardingList)} aria-busy={isLoading}>
-        {isLoading ? <div className={styles.rows}>{Array.from({ length: 6 }, (_, index) => <div key={index} className={styles.skeleton} aria-hidden="true"><span /><span /><span /></div>)}</div>
+        {isLoading ? <div className={styles.rows}>{Array.from({ length: 6 }, (_, index) => <div key={index} className={styles.skeleton} aria-hidden="true"><Skeleton width="30%" height={10} radius={5} /><Skeleton width="65%" height={10} radius={5} /><Skeleton width="45%" height={10} radius={5} /></div>)}</div>
           : error || tripsError ? <div className={styles.state}><h3>We couldn't load races and trips.</h3><p>Check your connection and try again.</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
           : resultsMode && visible.length === 0 ? <div className={styles.state}><h3>No races match those filters.</h3><p>Try a different search or clear the filters to see the full catalog.</p></div>
           : resultsMode ? <section><h3 className={styles.sectionTitle}>RESULTS</h3><div className={styles.rows}>{visible.map((race) => renderRow(race, "results"))}</div></section>

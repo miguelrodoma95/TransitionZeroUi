@@ -10,6 +10,7 @@ import { orderTrackerEntries } from "../../services/trackerOrder";
 import { createTrip, deleteTrip } from "../../services/tripsService";
 import { RaceDateLine } from "../RacePicker/RaceDateLine";
 import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
+import { TrackerRowSkeleton } from "../Skeleton/PageSkeletons";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 import { TravelModeControl } from "../Trip/TravelModeControl";
 import { useRaceTrackerStyles } from "./RaceTracker.styles";
@@ -55,7 +56,7 @@ export function RaceTracker() {
     <p className={styles.eyebrow}>RACE TRACKER</p>
     <h1 className={styles.title}>Keep track of your <em>races.</em></h1>
     <p className={styles.subtitle}>Track races you're watching or entering. Once you've entered a race, you can plan its trip while you wait for the result.</p>
-    {loading ? <p role="status">Loading your tracker...</p>
+    {loading ? <TrackerRowSkeleton />
       : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
       : entries.length === 0 ? <div className={styles.empty}><p>You're not tracking any races yet.</p><Link className={styles.button} to="/races">Find a race to track</Link></div>
       : <div className={styles.list}>{ordered.flatMap((entry, index) => [

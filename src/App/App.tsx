@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { DashboardSkeleton, ProfileSkeleton, TrackerPageSkeleton, TripDetailPageSkeleton, TripsPageSkeleton } from "../components/Skeleton/PageSkeletons";
 import { AuthPage } from "../components/AuthPage/AuthPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "../components/PasswordReset/PasswordResetPage";
 import { AthleteOnboardingModal } from "../components/AthleteOnboardingModal/AthleteOnboardingModal";
@@ -18,6 +19,17 @@ import { AuthApiError, clearSession, getSignedInEmail, logout, refreshIfNeeded, 
 import { createTrackerEntry } from "../services/trackerService";
 import type { AthleteProfile } from "../types";
 import { useAppStyles, useGlobalStyles } from "./App.styles";
+
+function LoadingShell({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+  const { pathname } = useLocation();
+  const stub: AthleteProfile = { email, displayName: null, disciplines: [], homeAirport: null, onboardingCompleted: true };
+  const page = pathname === "/profile" ? <ProfileSkeleton />
+    : pathname === "/trips" ? <TripsPageSkeleton />
+    : pathname === "/tracker" ? <TrackerPageSkeleton />
+    : pathname.startsWith("/trips/") ? <TripDetailPageSkeleton />
+    : <DashboardSkeleton />;
+  return <AppShell profile={stub} onSignOut={onSignOut}>{page}</AppShell>;
+}
 
 export default function App() {
   useGlobalStyles();
@@ -108,7 +120,7 @@ export default function App() {
     }).finally(() => navigate("/sign-in"));
   };
 
-  if (loadingProfile) return <div role="status">Loading your profile...</div>;
+  if (loadingProfile) return <LoadingShell email={getSignedInEmail() ?? ""} onSignOut={handleSignOut} />;
   if (profileError) return <div role="alert">{profileError} <button type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button> <button type="button" onClick={() => { setProfileError(""); handleSignOut(); }}>Sign out</button></div>;
 
   return (
