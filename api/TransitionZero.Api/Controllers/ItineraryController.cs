@@ -103,7 +103,9 @@ public sealed class ItineraryController(AppDbContext db, IMapGeocodingService ge
         var dates = rows.Select(x => x.Item.Date).ToList();
         if (trip.ArriveDate is { } arrival) dates.Add(arrival);
         if (trip.DepartDate is { } departure) dates.Add(departure);
-        var grouped = rows.OrderBy(x => x.Item.StartTime is not null).ThenBy(x => x.Item.StartTime, StringComparer.Ordinal)
+        var grouped = rows.OrderBy(x => x.Item.Kind == "lodging-checkout" ? 0
+                : x.Item.Kind == "lodging-checkin" ? 3 : x.Item.StartTime is not null ? 1 : 2)
+            .ThenBy(x => x.Item.StartTime, StringComparer.Ordinal)
             .ThenBy(x => x.KindOrder).ThenBy(x => x.CreationOrder).ThenBy(x => x.Item.SourceId)
             .ThenBy(x => x.Item.Kind, StringComparer.Ordinal).GroupBy(x => x.Item.Date)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Item).ToArray());

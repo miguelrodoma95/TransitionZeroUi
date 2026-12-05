@@ -341,9 +341,10 @@ merged values, and deleting a trip cascades to its custom items.
 and dated race anchors. With no window and no items it returns no days; otherwise,
 it includes every day in the trip window and extends
 to include anchors or previously saved items outside it. Within each day,
-untimed items precede timed items, then time sorts ascending. Equal times use
-race, lodging, segment, then custom kind order; custom ties use creation order,
-and anchor ties use source ID then kind. Anchor edits belong in Travel & Lodging.
+check-out anchors come first, timed items follow in time order, other untimed
+items follow, and check-in anchors come last. Equal times use race, lodging,
+segment, then custom kind order; custom ties use creation order, and anchor
+ties use source ID then kind. Anchor edits belong in Travel & Lodging.
 
 ## Gear checklist
 
