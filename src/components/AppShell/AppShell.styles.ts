@@ -19,8 +19,8 @@ export const useAppShellStyles = makeStyles({
   },
   active: { color: "#fff", borderBottomColor: "#a7d7be" },
   account: { display: "flex", alignItems: "center", gap: "14px", marginLeft: "auto", minWidth: 0, color: "#f8f6f1", "@media (max-width: 760px)": { gap: "8px" } },
-  name: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "inherit", textDecorationLine: "none", fontSize: "13px", fontWeight: 600, "&:hover": { textDecorationLine: "underline" }, "@media (max-width: 760px)": { maxWidth: "90px", fontSize: "12px" } },
-  signOut: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, border: 0, padding: "8px 0", color: "#dce6ee", backgroundColor: "transparent", fontSize: "12px", cursor: "pointer", "&:hover": { color: "#fff", textDecorationLine: "underline" } },
+  name: { flex: "0 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "inherit", textDecorationLine: "none", fontSize: "13px", fontWeight: 600, "&:hover": { textDecorationLine: "underline" }, "@media (max-width: 760px)": { maxWidth: "90px", fontSize: "12px" } },
+  signOut: { display: "inline-flex", alignItems: "center", gap: "5px", flexShrink: 0, whiteSpace: "nowrap", border: 0, padding: "8px 0", color: "#dce6ee", backgroundColor: "transparent", fontSize: "12px", cursor: "pointer", "&:hover": { color: "#fff", textDecorationLine: "underline" } },
   content: { "@media (max-width: 760px)": { paddingBottom: "calc(68px + env(safe-area-inset-bottom))" } },
   mobileNav: {
     display: "none",
