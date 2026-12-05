@@ -19,8 +19,8 @@ const classes = {
   cycling: ['under-100k', '100k-plus', '160k-plus'],
   hyrox: []
 };
-if (races.length !== 85 || new Set(races.map(r => r.id)).size !== 85)
-  throw new Error('The seed must contain 85 distinct race IDs.');
+if (races.length !== 88 || new Set(races.map(r => r.id.toLowerCase())).size !== 88)
+  throw new Error('The seed must contain 88 distinct race IDs.');
 for (const race of races) {
   const allowed = classes[race.discipline];
   if (!allowed || !Array.isArray(race.distanceClasses) ||
@@ -30,15 +30,19 @@ for (const race of races) {
 if ([...majorIds, ...addedIds].some(id => !races.some(race => race.id === id)))
   throw new Error('The seed is missing a required race.');
 
-const modes = ['--update-majors', '--insert-missing', '--sync-distances', '--validate-only'].filter(mode => process.argv.includes(mode));
+const modes = ['--update-majors', '--insert-missing', '--sync-distances', '--audit', '--sync', '--validate-only'].filter(mode => process.argv.includes(mode));
 if (modes.length > 1 || process.argv.slice(2).some(arg => !modes.includes(arg)))
   throw new Error('Choose at most one supported import mode.');
 if (modes[0] === '--validate-only') {
-  console.log('Seed validated: 85 races with canonical distance class sets.');
+  console.log('Seed validated: 88 races with canonical distance class sets.');
   process.exit(0);
 }
 let command = '--seed-races';
-let input = races;
+let input = races.map(race => ({
+  ...race,
+  source: race.source ?? new URL(race.officialUrl).hostname,
+  lastVerified: race.lastVerified ?? '2026-12-05'
+}));
 if (modes[0] === '--update-majors') {
   command = '--update-major-windows';
   input = races.filter(race => majorIds.includes(race.id))
@@ -46,9 +50,13 @@ if (modes[0] === '--update-majors') {
       ({ id, entryOpensAt, entryClosesAt, resultsDate, lastVerified }));
 } else if (modes[0] === '--insert-missing') {
   command = '--insert-missing-races';
-  input = races.filter(race => addedIds.includes(race.id));
+  input = input.filter(race => addedIds.includes(race.id));
 } else if (modes[0] === '--sync-distances') {
   command = '--sync-race-distances';
+} else if (modes[0] === '--audit') {
+  command = '--audit-race-catalog';
+} else if (modes[0] === '--sync') {
+  command = '--sync-race-catalog';
 }
 const root = path.resolve(__dirname, '..');
 const result = spawnSync('dotnet', ['run', '--project', path.join(root, 'api', 'TransitionZero.Api'),

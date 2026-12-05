@@ -18,7 +18,8 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 if (args.Contains("--verify-dev-catalog") || args.Contains("--seed-races") ||
     args.Contains("--update-major-windows") || args.Contains("--insert-missing-races") ||
-    args.Contains("--sync-race-distances"))
+    args.Contains("--sync-race-distances") || args.Contains("--audit-race-catalog") ||
+    args.Contains("--sync-race-catalog"))
 {
     await RaceCatalogImport.RunAsync(args, connectionString);
     return;
