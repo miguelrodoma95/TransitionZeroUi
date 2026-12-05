@@ -44,6 +44,7 @@ export function TravelDetails({ tripId, dateAnchor, overview, profile, onProfile
   const [confirming, setConfirming] = useState<Editing | null>(null);
   const [type, setType] = useState<TravelInput["type"]>("flight");
   const [fromLocation, setFromLocation] = useState("");
+  const [fromEdited, setFromEdited] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -65,6 +66,7 @@ export function TravelDetails({ tripId, dateAnchor, overview, profile, onProfile
       const item = data?.travel.find((entry) => entry.id === id);
       setType(item?.type ?? "flight");
       setFromLocation(item?.fromLocation ?? profile.homeAirport ?? "");
+      setFromEdited(false);
     }
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -164,9 +166,12 @@ export function TravelDetails({ tripId, dateAnchor, overview, profile, onProfile
         {item.confirmationCode && <ConfirmationChip code={item.confirmationCode} />}{controls("travel", item.id)}
       </div>)}</div>
       {editing?.collection === "travel" && <form key={editing.id ?? "new-travel"} className={`${styles.fields} ${styles.editForm}`} onSubmit={(event) => { void save(event); }}>
-        <div className={styles.field}><label htmlFor="travel-type">Type</label><SharedDropdown id="travel-type" value={type} onChange={setType} options={[{ value: "flight", label: "Flight" }, { value: "train", label: "Train" }, { value: "drive", label: "Drive" }]} /></div>
-        {type !== "drive" && <div className={styles.dateFields}>{field("Carrier (optional)", "carrier", travelItem?.carrier)}{field("Number (optional)", "number", travelItem?.number)}</div>}
-        <div className={styles.dateFields}><div className={styles.field}><label htmlFor="travel-from">From</label><input id="travel-from" name="fromLocation" required value={fromLocation} onChange={(event) => setFromLocation(event.target.value)} /></div>{field("To", "toLocation", travelItem?.toLocation, "text", true)}</div>
+        <div className={styles.field}><label htmlFor="travel-type">Type</label><SharedDropdown id="travel-type" value={type} onChange={(next) => {
+          if (!editing.id && !fromEdited && (type === "ferry" || next === "ferry")) setFromLocation(next === "ferry" ? "" : profile.homeAirport ?? "");
+          setType(next);
+        }} options={[{ value: "flight", label: "Flight" }, { value: "train", label: "Train" }, { value: "drive", label: "Drive" }, { value: "ferry", label: "Ferry" }]} /></div>
+        {type !== "drive" && <div className={styles.dateFields}>{field(type === "ferry" ? "Operator (optional)" : "Carrier (optional)", "carrier", travelItem?.carrier)}{field("Number (optional)", "number", travelItem?.number)}</div>}
+        <div className={styles.dateFields}><div className={styles.field}><label htmlFor="travel-from">{type === "ferry" ? "From terminal" : "From"}</label><input id="travel-from" name="fromLocation" required value={fromLocation} onChange={(event) => { setFromLocation(event.target.value); setFromEdited(true); }} /></div>{field(type === "ferry" ? "To terminal" : "To", "toLocation", travelItem?.toLocation, "text", true)}</div>
         <div className={styles.dateFields}>{field("Depart", "departAt", travelItem?.departAt, "datetime-local", true)}{field("Arrive", "arriveAt", travelItem?.arriveAt, "datetime-local", true)}</div>
         {field("Confirmation code (optional)", "confirmationCode", travelItem?.confirmationCode)}
         {type === "flight" && !editing.id && profile.homeAirport === null && field("Home airport (optional) — we'll prefill departures", "homeAirport", "")}

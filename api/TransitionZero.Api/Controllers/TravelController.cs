@@ -175,7 +175,7 @@ public sealed class TravelController(AppDbContext db, IMapGeocodingService geoco
             !ReadString(input, "number", ref number) || !ReadString(input, "fromLocation", ref from) ||
             !ReadString(input, "toLocation", ref to) || !ReadString(input, "departAt", ref depart) ||
             !ReadString(input, "arriveAt", ref arrive) || !ReadString(input, "confirmationCode", ref confirmation) ||
-            type is not ("flight" or "train" or "drive") || string.IsNullOrWhiteSpace(from) ||
+            type is not ("flight" or "train" or "drive" or "ferry") || string.IsNullOrWhiteSpace(from) ||
             string.IsNullOrWhiteSpace(to) || !WallClock(depart, out var departDate) ||
             !WallClock(arrive, out var arriveDate) || arriveDate < departDate) return false;
         item.Type = type; item.Carrier = carrier; item.Number = number;
