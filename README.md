@@ -317,7 +317,9 @@ and PATCH or DELETE on `/{id}` updates or removes it. Unowned trips and
 children belonging to another trip return 404. Deleting a trip cascades to
 all three collections.
 
-Travel types are `flight`, `train`, and `drive`. Departure and arrival are
+Travel types are `flight`, `train`, `drive`, and `ferry`. Ferry segments use
+the same optional carrier and number fields as trains, with free-text terminals.
+Departure and arrival are
 local wall-clock strings in `YYYY-MM-DDTHH:mm:ss` format, without timezone
 conversion. Lodging dates use `YYYY-MM-DD`; checkout must follow check-in.
 PATCH leaves omitted fields unchanged, and validates the merged result.

@@ -1,7 +1,7 @@
 import { request } from "./authService";
 
 export interface TravelSegment {
-  id: string; tripId: string; type: "flight" | "train" | "drive";
+  id: string; tripId: string; type: "flight" | "train" | "drive" | "ferry";
   carrier: string | null; number: string | null; fromLocation: string; toLocation: string;
   departAt: string; arriveAt: string; confirmationCode: string | null;
 }

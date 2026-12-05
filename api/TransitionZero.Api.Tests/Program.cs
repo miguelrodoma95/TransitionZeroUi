@@ -504,7 +504,16 @@ try
                 lodging.GetProperty("latitude").ValueKind == JsonValueKind.Number &&
                 lodging.GetProperty("longitude").ValueKind == JsonValueKind.Number, "map lodging geocoded");
             var lodgingId = lodging.GetProperty("id").GetGuid();
+            var ferryResponse = await client.PostAsJsonAsync($"{root}/travel", new
+            {
+                type = "ferry", fromLocation = "Terminal A", toLocation = "Terminal B",
+                departAt = "2027-02-10T08:00:00", arriveAt = "2027-02-10T09:00:00"
+            });
+            Check(ferryResponse.StatusCode == HttpStatusCode.Created, "map ferry fixture");
+            var ferryId = (await ferryResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
             var pins = await GetArray($"{root}/map-pins");
+            Check(pins.All(pin => pin.GetProperty("sourceId").ValueKind != JsonValueKind.String ||
+                pin.GetProperty("sourceId").GetGuid() != ferryId), "ferry segment has no map pin");
             Check(pins.Any(pin => pin.GetProperty("kind").GetString() == "lodging" &&
                 pin.GetProperty("sourceId").GetGuid() == lodgingId), "lodging map pin");
             Check(pins.Any(pin => pin.GetProperty("kind").GetString() == "race" &&
@@ -738,6 +747,28 @@ try
             var flightId = flightBody.GetProperty("id").GetGuid();
             var early = await client.PostAsJsonAsync($"{root}/travel", new { type = "train", fromLocation = "A", toLocation = "B", departAt = "2027-02-09T08:00:00", arriveAt = "2027-02-09T08:00:00" });
             Check(early.StatusCode == HttpStatusCode.Created && (await GetArray($"{root}/travel"))[0].GetProperty("type").GetString() == "train", "travel sorted");
+            var ferryResponse = await client.PostAsJsonAsync($"{root}/travel", new
+            {
+                type = "ferry", fromLocation = "Seattle terminal", toLocation = "Victoria terminal",
+                departAt = "2027-02-10T12:45:00", arriveAt = "2027-02-10T14:00:00"
+            });
+            var ferry = await ferryResponse.Content.ReadFromJsonAsync<JsonElement>();
+            Check(ferryResponse.StatusCode == HttpStatusCode.Created && ferry.GetProperty("type").GetString() == "ferry" &&
+                ferry.GetProperty("carrier").ValueKind == JsonValueKind.Null && ferry.GetProperty("number").ValueKind == JsonValueKind.Null,
+                "ferry create with optional operator and number");
+            var ferryId = ferry.GetProperty("id").GetGuid();
+            var ferryUpdate = await client.PatchAsJsonAsync($"{root}/travel/{ferryId}", new { carrier = "Operator", number = "123" });
+            var updatedFerry = await ferryUpdate.Content.ReadFromJsonAsync<JsonElement>();
+            Check(ferryUpdate.StatusCode == HttpStatusCode.OK && updatedFerry.GetProperty("carrier").GetString() == "Operator" &&
+                updatedFerry.GetProperty("number").GetString() == "123", "ferry optional fields update");
+            var ferryTimeline = await client.GetFromJsonAsync<JsonElement>($"{root}/timeline");
+            Check(ferryTimeline.GetProperty("days").EnumerateArray().SelectMany(day => day.GetProperty("items").EnumerateArray())
+                .Any(item => item.GetProperty("kind").GetString() == "segment" &&
+                    item.GetProperty("sourceId").GetGuid() == ferryId &&
+                    item.GetProperty("title").GetString() == "Ferry · Seattle terminal → Victoria terminal" &&
+                    item.GetProperty("startTime").GetString() == "12:45"), "ferry timeline projection");
+            Check((await client.DeleteAsync($"{root}/travel/{ferryId}")).StatusCode == HttpStatusCode.NoContent &&
+                (await GetArray($"{root}/travel")).All(item => item.GetProperty("id").GetGuid() != ferryId), "ferry delete");
             Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { toLocation = "MDW" })).StatusCode == HttpStatusCode.OK, "travel partial update");
             Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { arriveAt = "2027-02-10T07:00:00" })).StatusCode == HttpStatusCode.BadRequest, "travel merged date rule");
             Check((await client.PatchAsJsonAsync($"{root}/travel/{flightId}", new { departAt = "2027-02-10T15:00:00" })).StatusCode == HttpStatusCode.BadRequest, "travel merged departure rule");
