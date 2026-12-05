@@ -648,11 +648,14 @@ try
             Check(hotel.StatusCode == HttpStatusCode.Created, "timeline lodging");
             Check((await client.PostAsJsonAsync($"{root}/lodging", new { name = "Race Hotel", checkIn = "2027-02-12", checkOut = "2027-02-13" })).StatusCode == HttpStatusCode.Created, "race day lodging");
             Check((await client.PostAsJsonAsync($"{root}/travel", new { type = "train", fromLocation = "A", toLocation = "B", departAt = "2027-02-09T10:00:00", arriveAt = "2027-02-09T11:00:00" })).StatusCode == HttpStatusCode.Created, "timeline outside window");
+            Check((await client.PostAsJsonAsync($"{root}/travel", new { type = "drive", fromLocation = "Hotel", toLocation = "Home", departAt = "2027-02-14T09:00:00", arriveAt = "2027-02-14T10:00:00" })).StatusCode == HttpStatusCode.Created, "departure day travel");
+            Check((await client.PostAsJsonAsync(path, new { title = "First untimed", date = "2027-02-14" })).StatusCode == HttpStatusCode.Created &&
+                (await client.PostAsJsonAsync(path, new { title = "Second untimed", date = "2027-02-14" })).StatusCode == HttpStatusCode.Created, "departure day untimed items");
             var timeline = await client.GetFromJsonAsync<JsonElement>($"{root}/timeline");
             var days = timeline.GetProperty("days").EnumerateArray().ToArray();
             Check(days.Select(x => x.GetProperty("date").GetString()).SequenceEqual(new[] { "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13", "2027-02-14" }), "timeline days including extended and empty");
             var items = days[1].GetProperty("items").EnumerateArray().ToArray();
-            Check(items.Select(x => x.GetProperty("kind").GetString()).SequenceEqual(new[] { "lodging-checkin", "custom", "segment", "custom", "custom" }), "timeline merged order");
+            Check(items.Select(x => x.GetProperty("kind").GetString()).SequenceEqual(new[] { "segment", "custom", "custom", "custom", "lodging-checkin" }), "timeline timed items before untimed and check-in");
             var projectedFlight = items.Single(x => x.GetProperty("kind").GetString() == "segment");
             string[] timelineFields = ["kind", "sourceId", "title", "date", "startTime", "endTime", "endDate",
                 "tag", "location", "details", "confirmationCode", "geocodeStatus"];
@@ -663,15 +666,19 @@ try
                 projectedFlight.GetProperty("endTime").GetString() == "01:00" &&
                 projectedFlight.GetProperty("endDate").GetString() == "2027-02-11" &&
                 projectedFlight.GetProperty("confirmationCode").GetString() == "ABC", "flight projection");
-            Check(items[0].GetProperty("title").GetString() == "Check in · Hotel" && items[0].GetProperty("confirmationCode").GetString() == "XYZ", "check-in projection");
-            var checkout = days[5].GetProperty("items")[0];
+            Check(items[^1].GetProperty("title").GetString() == "Check in · Hotel" && items[^1].GetProperty("confirmationCode").GetString() == "XYZ", "check-in projection");
+            var departureItems = days[5].GetProperty("items").EnumerateArray().ToArray();
+            var checkout = departureItems[0];
             Check(checkout.GetProperty("kind").GetString() == "lodging-checkout" && checkout.GetProperty("title").GetString() == "Check out · Hotel" &&
                 checkout.GetProperty("confirmationCode").ValueKind == JsonValueKind.Null, "checkout projection");
+            Check(departureItems.Select(x => x.GetProperty("title").GetString()).SequenceEqual(new[]
+                { "Check out · Hotel", "Drive · Hotel → Home", "First untimed", "Second untimed" }),
+                "checkout before travel and stable untimed items");
             var race = days[3].GetProperty("items")[0];
             Check(race.GetProperty("kind").GetString() == "race" && race.GetProperty("tag").GetString() == "race" &&
                 race.GetProperty("sourceId").ValueKind == JsonValueKind.Null && race.GetProperty("title").GetString() == "Chicago Race", "race projection");
             Check(days[3].GetProperty("items").EnumerateArray().Select(x => x.GetProperty("kind").GetString())
-                .SequenceEqual(new[] { "race", "lodging-checkin", "custom" }), "race day untimed order");
+                .SequenceEqual(new[] { "race", "custom", "lodging-checkin" }), "race day untimed order");
             Check(days[2].GetProperty("items").GetArrayLength() == 0, "empty days");
             Check((await client.PatchAsJsonAsync(root, new { arriveDate = "2027-02-11" })).StatusCode == HttpStatusCode.OK, "change trip window");
             Check((await client.PatchAsJsonAsync($"{path}/{id}", new { title = "Outside current window" })).StatusCode == HttpStatusCode.BadRequest, "current window on patch");
