@@ -10,6 +10,7 @@ import { ConfirmationChip } from "../ConfirmationChip/ConfirmationChip";
 import { useTripStyles } from "./Trip.styles";
 import { LocationPicker, pickedCoordinates } from "./LocationPicker";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
+import { DateInput } from "../DateInput/DateInput";
 
 type Collections = { travel: TravelSegment[]; lodging: Lodging[]; crew: CrewMember[] };
 type Collection = keyof Collections;
@@ -30,8 +31,8 @@ function localNow() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 }
 
-export function TravelDetails({ tripId, overview, profile, onProfileChange, isLocal, onAddTravel, addingTravel, travelError }: {
-  tripId: string; overview: boolean; profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void;
+export function TravelDetails({ tripId, dateAnchor, overview, profile, onProfileChange, isLocal, onAddTravel, addingTravel, travelError }: {
+  tripId: string; dateAnchor: string; overview: boolean; profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void;
   isLocal: boolean; onAddTravel: () => Promise<void>; addingTravel: boolean; travelError: string;
 }) {
   const styles = useTripStyles();
@@ -136,7 +137,9 @@ export function TravelDetails({ tripId, overview, profile, onProfileChange, isLo
     ? <div className={styles.actions}><span>Delete this entry?</span><button type="button" className={styles.deleteLink} disabled={busy} onClick={() => { void remove(); }}>Delete</button><button type="button" className={styles.link} disabled={busy} onClick={() => setConfirming(null)}>Cancel</button></div>
     : <div className={styles.actions}><button type="button" className={styles.link} onClick={() => begin(collection, id)}>Edit</button><button type="button" className={styles.deleteLink} onClick={() => setConfirming({ collection, id })}>Remove</button></div>;
   const field = (label: string, name: string, value: string | null | undefined, type = "text", required = false) =>
-    <div className={styles.field}><label htmlFor={`travel-${name}`}>{label}</label><input id={`travel-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} step={type === "datetime-local" ? 1 : undefined} /></div>;
+    <div className={styles.field}><label htmlFor={`travel-${name}`}>{label}</label>{type === "date" || type === "datetime-local"
+      ? <DateInput id={`travel-${name}`} name={name} required={required} defaultValue={value} dateTime={type === "datetime-local"} timeLabel={`${label} time`} anchor={dateAnchor} />
+      : <input id={`travel-${name}`} name={name} type={type} required={required} defaultValue={value ?? ""} />}</div>;
   const formActions = <div className={styles.actions}><button className={styles.button} type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</button><button className={styles.link} type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button></div>;
   return <div>
     {notice && <p role="alert" className={styles.error}>{notice}</p>}

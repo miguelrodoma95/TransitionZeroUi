@@ -15,6 +15,8 @@ import { Itinerary } from "./Itinerary";
 import { Gear } from "./Gear";
 import type { AthleteProfile } from "../../types";
 import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
+import { DateInput } from "../DateInput/DateInput";
+import { dateAnchor } from "../DateInput/dateAnchor";
 
 export function TripLanding({ profile, onProfileChange, travelTab = false, itineraryTab = false, gearTab = false }: {
   profile: AthleteProfile; onProfileChange: (profile: AthleteProfile) => void; travelTab?: boolean; itineraryTab?: boolean; gearTab?: boolean;
@@ -110,8 +112,8 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
             <div className={styles.fields}>
               <div className={styles.field}><label htmlFor="edit-trip-name">Trip name</label><input id="edit-trip-name" required value={name} onChange={(event) => setName(event.target.value)} /></div>
               {(trip.arriveDate !== null || trip.departDate !== null) && <div className={styles.dateFields}>
-                <div className={styles.field}><label htmlFor="edit-arrive">Arrive{!trip.arriveDate && !arrive && !depart && " (optional)"}</label><input id="edit-arrive" type="date" required={Boolean(trip.arriveDate || arrive || depart)} value={arrive} onChange={(event) => setArrive(event.target.value)} /></div>
-                <div className={styles.field}><label htmlFor="edit-depart">Depart{!trip.departDate && !arrive && !depart && " (optional)"}</label><input id="edit-depart" type="date" required={Boolean(trip.departDate || arrive || depart)} value={depart} onChange={(event) => setDepart(event.target.value)} /></div>
+                <div className={styles.field}><label htmlFor="edit-arrive">Arrive{!trip.arriveDate && !arrive && !depart && " (optional)"}</label><DateInput id="edit-arrive" required={Boolean(trip.arriveDate || arrive || depart)} value={arrive} anchor={dateAnchor(null, trip.arriveDate, trip.raceStartDate, trip.typicalMonth)} onChange={setArrive} /></div>
+                <div className={styles.field}><label htmlFor="edit-depart">Depart{!trip.departDate && !arrive && !depart && " (optional)"}</label><DateInput id="edit-depart" required={Boolean(trip.departDate || arrive || depart)} value={depart} anchor={dateAnchor(null, trip.arriveDate, trip.raceStartDate, trip.typicalMonth)} onChange={setDepart} /></div>
               </div>}
               {editError && <p className={styles.error} role="alert">{editError}</p>}
               <div className={styles.actions}>
@@ -126,7 +128,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
             <Link to={`/trips/${trip.id}/itinerary`} aria-current={itineraryTab ? "page" : undefined}>Itinerary</Link>
             <Link to={`/trips/${trip.id}/gear`} aria-current={gearTab ? "page" : undefined}>Gear</Link>
           </nav>
-          {!itineraryTab && !gearTab && <TravelDetails tripId={trip.id} overview={!travelTab} profile={profile} onProfileChange={onProfileChange} isLocal={trip.isLocal} onAddTravel={addTravel} addingTravel={addingTravel} travelError={travelError} />}
+          {!itineraryTab && !gearTab && <TravelDetails tripId={trip.id} dateAnchor={dateAnchor(null, trip.arriveDate, trip.raceStartDate, trip.typicalMonth)} overview={!travelTab} profile={profile} onProfileChange={onProfileChange} isLocal={trip.isLocal} onAddTravel={addTravel} addingTravel={addingTravel} travelError={travelError} />}
           {!travelTab && !gearTab && <Itinerary trip={trip} overview={!itineraryTab} onTripUpdated={(updated) => setTrip((current) => current && current.id === updated.id ? updated : current)} />}
           {!travelTab && !itineraryTab && <Gear trip={trip} overview={!gearTab} />}
           {!travelTab && !itineraryTab && !gearTab && <section className={mergeClasses(styles.panel, styles.keyDates)} aria-labelledby="key-dates-title">

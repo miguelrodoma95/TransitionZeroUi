@@ -12,6 +12,8 @@ import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
 import { TravelModeControl } from "../Trip/TravelModeControl";
 import { useRaceTrackerStyles } from "./RaceTracker.styles";
+import { DateInput } from "../DateInput/DateInput";
+import { dateAnchor } from "../DateInput/dateAnchor";
 
 export function RaceTracker() {
   const styles = useRaceTrackerStyles();
@@ -150,8 +152,8 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
       <TravelModeControl isLocal={isLocal} onChange={(local) => { setIsLocal(local); setShowDates(false); }} disabled={busy} />}
     {showDates && !entry.linkedTripId && <form className={styles.dates} onSubmit={submitDates}>
       <span>Race date to be confirmed — pick your travel dates.</span>
-      <label>Arrive<input type="date" required value={arrive} onChange={(event) => setArrive(event.target.value)} /></label>
-      <label>Depart<input type="date" required min={arrive || undefined} value={depart} onChange={(event) => setDepart(event.target.value)} /></label>
+      <div><label htmlFor={`${hintId}-arrive`}>Arrive</label><DateInput id={`${hintId}-arrive`} required value={arrive} anchor={dateAnchor(null, arrive, entry.raceStartDate, entry.typicalMonth)} onChange={setArrive} /></div>
+      <div><label htmlFor={`${hintId}-depart`}>Depart</label><DateInput id={`${hintId}-depart`} required min={arrive || undefined} value={depart} anchor={dateAnchor(null, arrive, entry.raceStartDate, entry.typicalMonth)} onChange={setDepart} /></div>
       <button className={styles.button} disabled={busy} type="submit">{busy ? "Creating..." : "Create trip"}</button>
       <button className={styles.link} disabled={busy} type="button" onClick={() => setShowDates(false)}>Cancel</button>
     </form>}

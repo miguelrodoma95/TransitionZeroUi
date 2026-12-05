@@ -13,6 +13,8 @@ import { localToday } from "./tripDates";
 import { TravelModeControl } from "./TravelModeControl";
 import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
 import { SharedDropdown } from "../SharedDropdown/SharedDropdown";
+import { DateInput } from "../DateInput/DateInput";
+import { dateAnchor, validDate } from "../DateInput/dateAnchor";
 
 export function CreateTrip() {
   const styles = useTripStyles();
@@ -43,8 +45,9 @@ export function CreateTrip() {
   const busy = useRef(false);
   const monthOnly = !manual && race !== null && !race.nextDate;
   const showTravelDates = !isLocal;
-  const localStart = manual ? raceDate : race?.nextDate;
+  const localStart = manual ? (validDate(raceDate) ? raceDate : "") : race?.nextDate;
   const localEnd = manual ? raceDate : race?.nextEndDate ?? localStart;
+  const anchor = dateAnchor(null, arrive, manual ? raceDate : race?.nextDate, manual ? null : race?.typicalMonth, pastRace);
 
   useEffect(() => {
     setManual(!raceId);
@@ -120,7 +123,7 @@ export function CreateTrip() {
                 <div className={styles.sectionHeader}><h2>Your race</h2>{!pastRace && <Link to="/races" className={styles.link}>Change race</Link>}</div>
                 <div className={styles.fields}>
                   <div className={styles.field}><label htmlFor="manual-race">Race name</label><input id="manual-race" required disabled={Boolean(createdTripId)} value={raceName} onChange={(event) => { setRaceName(event.target.value); updateManualName(event.target.value, city); }} /></div>
-                  <div className={styles.field}><label htmlFor="race-date">Race date</label><input id="race-date" type="date" required disabled={Boolean(createdTripId)} max={pastRace ? shiftDate(localToday(), -1) : undefined} value={raceDate} onChange={(event) => { const date = event.target.value; setRaceDate(date); if (!arriveEdited) setArrive(shiftDate(date, -1)); if (!departEdited) setDepart(shiftDate(date, 2)); }} /></div>
+                  <div className={styles.field}><label htmlFor="race-date">Race date</label><DateInput id="race-date" required disabled={Boolean(createdTripId)} max={pastRace ? shiftDate(localToday(), -1) : undefined} anchor={anchor} value={raceDate} onChange={(date) => { setRaceDate(date); if (!arriveEdited) setArrive(validDate(date) ? shiftDate(date, -1) : ""); if (!departEdited) setDepart(validDate(date) ? shiftDate(date, 2) : ""); }} /></div>
                   <div className={styles.field}><label htmlFor="race-city">City</label><input id="race-city" required disabled={Boolean(createdTripId)} value={city} onChange={(event) => { setCity(event.target.value); updateManualName(raceName, event.target.value); }} /></div>
                 </div>
               </div> : race && <>
@@ -145,8 +148,8 @@ export function CreateTrip() {
                   <p className={styles.note}>Nothing to answer here — the dates exist, they just aren't asked.</p>
                 </div>}
                 {showTravelDates && <><div className={styles.dateFields}>
-                  <div className={styles.field}><label htmlFor="arrive">Arrive</label><input id="arrive" type="date" required disabled={Boolean(createdTripId)} value={arrive} aria-describedby={monthOnly ? "date-note" : undefined} onChange={(event) => { setArrive(event.target.value); setArriveEdited(true); }} /></div>
-                  <div className={styles.field}><label htmlFor="depart">Depart</label><input id="depart" type="date" required disabled={Boolean(createdTripId)} value={depart} min={arrive || undefined} aria-describedby={monthOnly ? "date-note" : undefined} onChange={(event) => { setDepart(event.target.value); setDepartEdited(true); }} /></div>
+                  <div className={styles.field}><label htmlFor="arrive">Arrive</label><DateInput id="arrive" required disabled={Boolean(createdTripId)} value={arrive} anchor={anchor} describedBy={monthOnly ? "date-note" : undefined} onChange={(date) => { setArrive(date); setArriveEdited(true); }} /></div>
+                  <div className={styles.field}><label htmlFor="depart">Depart</label><DateInput id="depart" required disabled={Boolean(createdTripId)} value={depart} min={arrive || undefined} anchor={anchor} describedBy={monthOnly ? "date-note" : undefined} onChange={(date) => { setDepart(date); setDepartEdited(true); }} /></div>
                 </div>
                 {monthOnly && race
                   ? <p id="date-note" className={styles.note}>Usually in {raceMonths[race.typicalMonth - 1]} — pick your dates</p>
