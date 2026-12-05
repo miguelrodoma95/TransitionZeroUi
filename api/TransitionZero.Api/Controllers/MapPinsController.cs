@@ -48,9 +48,13 @@ public sealed class MapPinsController(
 
         if (!string.IsNullOrWhiteSpace(trip.City))
         {
-            var raceQuery = string.Join(", ", new[] { trip.City, trip.Country }
+            var cityQuery = LocationGeocoding.CityQuery(trip);
+            var raceQuery = string.Join(" ", new[] { trip.RaceName, trip.City, trip.Country }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
-            var raceLocation = await geocodingService.GeocodeAsync(raceQuery, cancellationToken);
+            var raceLocation = await geocodingService.GeocodeAsync(raceQuery, cancellationToken,
+                new GeocodeContext(trip.City, cityQuery, trip.RaceName, RequireRaceMatch: true));
+            if (raceLocation is not { Resolved: true, Latitude: not null, Longitude: not null })
+                raceLocation = await geocodingService.GeocodeAsync(cityQuery, cancellationToken);
             if (raceLocation is { Resolved: true, Latitude: { } latitude, Longitude: { } longitude })
                 pins.Add(new MapPinResponse("race", null, trip.RaceName, latitude, longitude));
         }
