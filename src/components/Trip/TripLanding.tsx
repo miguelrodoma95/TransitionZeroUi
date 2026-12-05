@@ -8,6 +8,7 @@ import type { Trip } from "../../services/tripsService";
 import { formatRaceDate } from "../../services/raceDates";
 import { getAuthErrorMessage } from "../../services/authService";
 import { useTripStyles } from "./Trip.styles";
+import { TripDetailSkeleton } from "../Skeleton/PageSkeletons";
 import { localToday } from "./tripDates";
 import { TripResultPrompt } from "./TripResultPrompt";
 import { TravelDetails } from "./TravelDetails";
@@ -95,7 +96,7 @@ export function TripLanding({ profile, onProfileChange, travelTab = false, itine
   return <div className={styles.page}>
     <main className={styles.content}>
       <Link to="/dashboard" className={styles.back}><ArrowLeft size={15} /> Back to overview</Link>
-      {loading ? <p role="status">Loading your trip...</p> : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
+      {loading ? <TripDetailSkeleton /> : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
         : trip && <>
           <p className={styles.eyebrow}>YOUR TRIP</p>
           <div className={styles.detailHeading}>

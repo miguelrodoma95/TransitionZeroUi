@@ -11,6 +11,7 @@ import { nextTrackerEvent, orderTrackerEntries } from "../../services/trackerOrd
 import type { Trip } from "../../services/tripsService";
 import type { AthleteProfile } from "../../types";
 import { DashboardEmptyState } from "../DashboardEmptyState/DashboardEmptyState";
+import { DashboardSkeleton } from "../Skeleton/PageSkeletons";
 import { useMyTripsStyles } from "../Trip/MyTrips.styles";
 import { daysUntil, formatCountdown, localToday, unannouncedTripDate } from "../Trip/tripDates";
 import { useDashboardStyles } from "./Dashboard.styles";
@@ -42,7 +43,7 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
   }, [retry]);
 
   if (error) return <main className={styles.content} role="alert"><p>{error}</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></main>;
-  if (!data) return <main className={styles.content} role="status">Loading your overview...</main>;
+  if (!data) return <DashboardSkeleton />;
   const tracker = trackerEntries.length > 0 && <TrackerCard entries={trackerEntries} />;
   if (!data.nextTrip) return <DashboardEmptyState profile={profile} onPlanRace={onPlanRace}>{tracker}</DashboardEmptyState>;
 
