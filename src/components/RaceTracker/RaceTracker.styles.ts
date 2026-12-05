@@ -7,6 +7,7 @@ export const useRaceTrackerStyles = makeStyles({
   title: { fontSize: "clamp(34px, 5vw, 48px)", letterSpacing: "-.04em", lineHeight: 1.1, margin: "0 0 12px", "& em": { color: "#23664e", fontFamily: "Georgia, serif", fontWeight: 400 } },
   subtitle: { color: "#69798a", lineHeight: 1.6, margin: "0 0 32px" },
   list: { display: "grid", gap: "12px" },
+  groupHeading: { margin: "16px 0 0", color: "#5b6b7a", fontSize: "13px", fontWeight: 700 },
   row: { padding: "22px 24px", backgroundColor: "#fff", border: "1px solid #e6e8e7", borderRadius: "10px", boxShadow: "0 4px 20px rgba(15,35,56,.04)", "@media (max-width: 600px)": { padding: "20px" } },
   rowMain: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", "@media (max-width: 600px)": { flexDirection: "column" } },
   raceInfo: { minWidth: 0 },

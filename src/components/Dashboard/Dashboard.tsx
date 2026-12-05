@@ -4,8 +4,10 @@ import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getDashboard } from "../../services/dashboardService";
 import type { DashboardData } from "../../services/dashboardService";
-import { formatRaceDate } from "../../services/raceDates";
-import { TRACKER_STATUS_LABELS } from "../../services/trackerService";
+import { formatRaceDate, formatResultsDate } from "../../services/raceDates";
+import { getTrackerEntries, TRACKER_STATUS_LABELS } from "../../services/trackerService";
+import type { TrackerEntry } from "../../services/trackerService";
+import { nextTrackerEvent, orderTrackerEntries } from "../../services/trackerOrder";
 import type { Trip } from "../../services/tripsService";
 import type { AthleteProfile } from "../../types";
 import { DashboardEmptyState } from "../DashboardEmptyState/DashboardEmptyState";
@@ -22,6 +24,7 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
   const styles = useDashboardStyles();
   const tripStyles = useMyTripsStyles();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [trackerEntries, setTrackerEntries] = useState<TrackerEntry[]>([]);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
 
@@ -29,8 +32,9 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
     const controller = new AbortController();
     setData(null);
     setError("");
-    getDashboard(controller.signal).then((value) => {
-      if (!controller.signal.aborted) setData(value);
+    getDashboard(controller.signal).then(async (value) => {
+      const entries = value.tracker ? await getTrackerEntries(controller.signal) : [];
+      if (!controller.signal.aborted) { setTrackerEntries(entries); setData(value); }
     }).catch(() => {
       if (!controller.signal.aborted) setError("We couldn't load your overview. Please try again.");
     });
@@ -39,7 +43,7 @@ export function Dashboard({ profile, onPlanRace }: DashboardProps) {
 
   if (error) return <main className={styles.content} role="alert"><p>{error}</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></main>;
   if (!data) return <main className={styles.content} role="status">Loading your overview...</main>;
-  const tracker = data.tracker && <TrackerCard tracker={data.tracker} />;
+  const tracker = trackerEntries.length > 0 && <TrackerCard entries={trackerEntries} />;
   if (!data.nextTrip) return <DashboardEmptyState profile={profile} onPlanRace={onPlanRace}>{tracker}</DashboardEmptyState>;
 
   const trip = data.nextTrip;
@@ -96,12 +100,15 @@ function StatusChip({ trip }: { trip: Trip }) {
   </span>;
 }
 
-function TrackerCard({ tracker }: { tracker: NonNullable<DashboardData["tracker"]> }) {
+function TrackerCard({ entries }: { entries: TrackerEntry[] }) {
   const styles = useDashboardStyles();
+  const next = nextTrackerEvent(entries);
+  const first = orderTrackerEntries(entries)[0];
   return <section className={styles.section}><h2>Race Tracker</h2>
     <Link className={styles.tracker} to="/tracker">
-      <strong>Tracking {tracker.count} {tracker.count === 1 ? "race" : "races"}</strong>
-      <span>Next: {tracker.nextEntryName} — {TRACKER_STATUS_LABELS[tracker.nextEntryStatus]}</span>
+      <strong>Tracking {entries.length} {entries.length === 1 ? "race" : "races"}</strong>
+      <span>Next: {next ? `${next.label} ${formatResultsDate(next.date)} — ${next.entry.raceName}`
+        : `${first.raceName} — ${TRACKER_STATUS_LABELS[first.status]}`}</span>
       <ArrowRight size={16} aria-hidden="true" />
     </Link>
   </section>;

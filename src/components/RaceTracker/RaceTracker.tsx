@@ -6,6 +6,7 @@ import { AuthApiError, getAuthErrorMessage } from "../../services/authService";
 import { formatEntryWindow, formatResultsDate } from "../../services/raceDates";
 import { deleteTrackerEntry, getTrackerEntries, TRACKER_STATUS_LABELS, updateTrackerEntry } from "../../services/trackerService";
 import type { TrackerEntry, TrackerStatus } from "../../services/trackerService";
+import { orderTrackerEntries } from "../../services/trackerOrder";
 import { createTrip, deleteTrip } from "../../services/tripsService";
 import { RaceDateLine } from "../RacePicker/RaceDateLine";
 import { OfficialSiteLink } from "../RacePicker/OfficialSiteLink";
@@ -44,6 +45,11 @@ export function RaceTracker() {
       : current.filter((entry) => entry.id !== id));
     return updated;
   };
+  const ordered = orderTrackerEntries(entries);
+  const counts = entries.reduce<Partial<Record<TrackerStatus, number>>>((result, entry) => {
+    result[entry.status] = (result[entry.status] ?? 0) + 1;
+    return result;
+  }, {});
 
   return <div className={styles.page}><main className={styles.content}>
     <p className={styles.eyebrow}>RACE TRACKER</p>
@@ -52,8 +58,13 @@ export function RaceTracker() {
     {loading ? <p role="status">Loading your tracker...</p>
       : error ? <div role="alert"><p>{error}</p><button className={styles.link} type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button></div>
       : entries.length === 0 ? <div className={styles.empty}><p>You're not tracking any races yet.</p><Link className={styles.button} to="/races">Find a race to track</Link></div>
-      : <div className={styles.list}>{entries.map((entry) => <TrackerRow key={entry.id} entry={entry} onUpdate={updateRow}
-        onRemove={() => setEntries((current) => current.filter((item) => item.id !== entry.id))} onRefresh={() => refreshRow(entry.id)} />)}</div>}
+      : <div className={styles.list}>{ordered.flatMap((entry, index) => [
+        ...(index === 0 || ordered[index - 1].status !== entry.status
+          ? [<h2 className={styles.groupHeading} key={`heading-${entry.status}`}>{TRACKER_STATUS_LABELS[entry.status]} · {counts[entry.status]}</h2>]
+          : []),
+        <TrackerRow key={entry.id} entry={entry} onUpdate={updateRow}
+          onRemove={() => setEntries((current) => current.filter((item) => item.id !== entry.id))} onRefresh={() => refreshRow(entry.id)} />,
+      ])}</div>}
   </main></div>;
 }
 
@@ -122,7 +133,7 @@ function TrackerRow({ entry, onUpdate, onRemove, onRefresh }: {
   return <article className={styles.row}>
     <div className={styles.rowMain}>
       <div className={styles.raceInfo}>
-        <h2 className={styles.raceName}>{entry.raceName}</h2>
+        <h3 className={styles.raceName}>{entry.raceName}</h3>
         <p className={styles.meta}>{entry.city}, {entry.country}</p>
         <RaceDateLine startDate={entry.raceStartDate} endDate={entry.raceEndDate} typicalMonth={entry.typicalMonth} entryType={entry.entryType} />
         {windowLabel && entry.entryOpensAt && entry.entryClosesAt && <p className={styles.meta}>
