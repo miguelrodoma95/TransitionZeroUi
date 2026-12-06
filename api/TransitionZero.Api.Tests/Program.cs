@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -77,7 +78,7 @@ try
     }
     client.DefaultRequestHeaders.Add("X-Test-Auth", "yes");
     var all = await GetArray("/api/races");
-    Check(all.Length == 85, "total count");
+    Check(all.Length == 88, "total count");
     Check(all.All(item => item.GetProperty("distanceClasses").ValueKind == JsonValueKind.Array), "distance classes are arrays");
     Check(all.Single(item => item.GetProperty("id").GetString() == "tri-lake-wilderness-triathlon")
         .GetProperty("distanceClasses").EnumerateArray().Select(value => value.GetString())
@@ -87,14 +88,22 @@ try
     var eugene = await client.GetFromJsonAsync<JsonElement>("/api/races/run-eugene-marathon");
     Check(eugene.GetProperty("distanceClasses").EnumerateArray().Select(value => value.GetString())
         .SequenceEqual(new[] { "half", "marathon" }), "single race distance classes");
-    Check(all.Count(x => x.GetProperty("nextDate").ValueKind != JsonValueKind.Null) == 61, "dated count");
-    string[] newIds = ["run-eugene-marathon", "tri-703-victoria", "run-seattle-marathon-summer-events",
-        "tri-lake-wilderness-triathlon", "run-runx-seattle", "tri-seafair-triathlon", "swim-fat-salmon",
-        "tri-lake-meridian-triathlon", "run-seattle-marathon", "tri-chelanathon", "run-monterrey-marathon"];
-    Check(all.Where(x => !newIds.Contains(x.GetProperty("id").GetString()!))
-        .All(x => x.GetProperty("officialUrl").ValueKind == JsonValueKind.Null), "original races have no verified URLs");
-    Check(all.Count(x => newIds.Contains(x.GetProperty("id").GetString()!) &&
-        x.GetProperty("officialUrl").ValueKind == JsonValueKind.String) == 11, "new race URLs");
+    Check(all.Count(x => x.GetProperty("nextDate").ValueKind != JsonValueKind.Null) == 81, "dated count");
+    Check(all.All(x => x.GetProperty("officialUrl").ValueKind == JsonValueKind.String &&
+        Uri.TryCreate(x.GetProperty("officialUrl").GetString(), UriKind.Absolute, out _)), "all races have official URLs");
+    Check(all.All(x => x.GetProperty("nextDate").ValueKind == JsonValueKind.Null ||
+        DateOnly.Parse(x.GetProperty("nextDate").GetString()!) >= DateOnly.FromDateTime(DateTime.UtcNow)), "no past next dates");
+    foreach (var id in new[] { "swim-usms-ownc-charlottesville", "swim-usms-ownc-medford" })
+        Check(all.Single(x => x.GetProperty("id").GetString() == id).GetProperty("nextDate").ValueKind == JsonValueKind.Null,
+            $"conflicting USMS dates remain unknown for {id}");
+    await using (var db = await app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+    {
+        var storedRaces = await db.RaceEvents.AsNoTracking().ToListAsync();
+        Check(storedRaces.Count == 88 && storedRaces.All(item =>
+            item.LastVerified == new DateOnly(2026, 12, 5) && item.OfficialUrl != null &&
+            Uri.TryCreate(item.OfficialUrl, UriKind.Absolute, out var url) && item.Source == url.Host),
+            "source and verification metadata");
+    }
     var expectedWindows = new Dictionary<string, (string? opens, string? closes, string? results)>
     {
         ["run-london-marathon"] = ("2026-04-24", "2026-05-01", "2026-07-09"),
@@ -130,23 +139,27 @@ try
         var item = await client.GetFromJsonAsync<JsonElement>($"/api/races/{id}");
         Check(item.GetProperty("entryOpensAt").GetString()?[..10] == date, $"entry opening for {id}");
     }
-    Check(all.Count(x => x.GetProperty("entryType").GetString() == "ballot") == 10, "ballot and lottery mapping");
-    Check(all.Count(x => x.GetProperty("nextEndDate").ValueKind != JsonValueKind.Null) == 5, "end date count");
+    Check(all.Count(x => x.GetProperty("entryType").GetString() == "ballot") == 9, "ballot and lottery mapping");
+    Check(all.Count(x => x.GetProperty("nextEndDate").ValueKind != JsonValueKind.Null) == 9, "end date count");
     var expectedEndDates = new Dictionary<string, string>
     {
         ["run-london-marathon"] = "2027-04-25",
         ["tri-703-world-championship-chattanooga"] = "2027-08-29",
         ["hyrox-world-championship-hong-kong"] = "2027-06-13",
         ["swim-great-north-swim"] = "2027-06-13",
-        ["bike-gran-fondo-worlds"] = "2027-08-24"
+        ["bike-gran-fondo-worlds"] = "2027-08-24",
+        ["bike-cyprus-gran-fondo"] = "2027-03-28",
+        ["hyrox-london"] = "2027-05-02",
+        ["hyrox-paris"] = "2026-12-20",
+        ["swim-usms-ownc-sarasota"] = "2027-04-03"
     };
     Check(all.Where(x => x.GetProperty("nextEndDate").ValueKind != JsonValueKind.Null)
         .All(x => expectedEndDates.TryGetValue(x.GetProperty("id").GetString()!, out var end) &&
             x.GetProperty("nextEndDate").GetString() == end), "end date mapping");
     Check(all.Single(x => x.GetProperty("id").GetString() == "hyrox-london")
-        .GetProperty("nextDate").GetString() == "2026-12-02" &&
+        .GetProperty("nextDate").GetString() == "2027-04-24" &&
         all.Single(x => x.GetProperty("id").GetString() == "hyrox-paris")
-        .GetProperty("nextDate").GetString() == "2026-12-12", "2026 HYROX dates");
+        .GetProperty("nextDate").GetString() == "2026-12-12", "HYROX dates");
     Check((await GetArray("/api/races?discipline=run")).Length == 19, "run count");
     var featured = await GetArray("/api/races?featured=true");
     Check(featured.Length == 10 && featured.Select(x => x.GetProperty("featuredRank").GetInt32())
@@ -206,6 +219,8 @@ try
     await TestGear();
     currentSection = "TestMap";
     await TestMap();
+    currentSection = "catalog sync safeguards";
+    await TestCatalogSyncSafeguards();
     Console.WriteLine("Harness results:");
     foreach (var section in sectionPasses)
         Console.WriteLine($"{section.Key}: {section.Value} passed, 0 failed.");
@@ -213,6 +228,65 @@ try
 
     async Task<JsonElement[]> GetArray(string uri) =>
         await client.GetFromJsonAsync<JsonElement[]>(uri) ?? throw new InvalidOperationException($"Empty response: {uri}");
+
+    async Task TestCatalogSyncSafeguards()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "scripts", "import-race-catalog.cjs")))
+            root = root.Parent;
+        if (root is null) throw new InvalidOperationException("Could not locate catalog import script.");
+        await using var db = await app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        var owner = Guid.NewGuid().ToString();
+        var raceId = $"sync-guard-test-{Guid.NewGuid():N}";
+        var entryId = Guid.NewGuid();
+        var tripId = Guid.NewGuid();
+        db.Users.Add(new ApplicationUser { Id = owner, UserName = owner, Email = $"{owner}@example.invalid" });
+        db.RaceEvents.Add(new RaceEvent { Id = raceId, Name = "Sync guard test", Discipline = "run",
+            City = "Test", Country = "Test", DistanceLabel = "Test", EntryType = "open",
+            TypicalMonth = 1, Source = "test", LastVerified = new DateOnly(2026, 12, 5) });
+        await db.SaveChangesAsync();
+        try
+        {
+            db.TrackerEntries.Add(new TrackerEntry { Id = entryId, UserId = owner, RaceId = raceId,
+                Status = "watching", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            await AssertBlocked("1 tracker entries, 0 trips");
+            db.TrackerEntries.Remove(await db.TrackerEntries.SingleAsync(e => e.Id == entryId));
+            db.Trips.Add(new Trip { Id = tripId, UserId = owner, RaceId = raceId, Status = "planning",
+                Name = "Sync guard test", RaceName = "Sync guard test", City = "Test", CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            await AssertBlocked("0 tracker entries, 1 trips");
+            Check(await db.Trips.AnyAsync(t => t.Id == tripId), "referenced trip survives blocked sync");
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            db.Trips.RemoveRange(await db.Trips.Where(t => t.UserId == owner).ToListAsync());
+            db.TrackerEntries.RemoveRange(await db.TrackerEntries.Where(e => e.UserId == owner).ToListAsync());
+            await db.SaveChangesAsync();
+            db.RaceEvents.RemoveRange(await db.RaceEvents.Where(r => r.Id == raceId).ToListAsync());
+            db.Users.RemoveRange(await db.Users.Where(u => u.Id == owner).ToListAsync());
+            await db.SaveChangesAsync();
+        }
+
+        async Task AssertBlocked(string referenceCounts)
+        {
+            var start = new ProcessStartInfo("node") { WorkingDirectory = root.FullName,
+                RedirectStandardOutput = true, RedirectStandardError = true };
+            start.ArgumentList.Add(Path.Combine("scripts", "import-race-catalog.cjs"));
+            start.ArgumentList.Add("--sync");
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start sync.");
+            var outputTask = process.StandardOutput.ReadToEndAsync();
+            var errorTask = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            var output = await outputTask;
+            var error = await errorTask;
+            Check(process.ExitCode != 0 && output.Contains($"{raceId}: {referenceCounts}") &&
+                error.Contains("Refusing sync: removal candidates are referenced"), "referenced removal blocks sync");
+            Check(await db.RaceEvents.AnyAsync(r => r.Id == raceId) && await db.RaceEvents.CountAsync() == 89,
+                "blocked sync leaves catalog unchanged");
+        }
+    }
 
     async Task TestGear()
     {
@@ -1043,8 +1117,8 @@ try
             Check(linkedRace.StatusCode == HttpStatusCode.Created && linkedTrip.GetProperty("officialUrl").GetString() == expectedUrl &&
                 (await client.GetFromJsonAsync<JsonElement>($"/api/trips/{linkedTripId}")).GetProperty("officialUrl").GetString() == expectedUrl,
                 "catalog trip create and detail carry official URL");
-            Check(trip.GetProperty("officialUrl").ValueKind == JsonValueKind.Null &&
-                persisted.GetProperty("officialUrl").ValueKind == JsonValueKind.Null, "trip without official URL stays null");
+            Check(trip.GetProperty("officialUrl").GetString() == chicago.OfficialUrl &&
+                persisted.GetProperty("officialUrl").GetString() == chicago.OfficialUrl, "catalog trip carries official URL");
             Check((await client.DeleteAsync($"/api/trips/{linkedTripId}")).StatusCode == HttpStatusCode.NoContent, "delete official URL trip fixture");
             Check((await client.PostAsJsonAsync("/api/trips", new { manualRace = new { name = "", city = "Seattle", raceDate = "2028-05-01" } })).StatusCode == HttpStatusCode.BadRequest, "invalid manual race");
             Check((await client.PostAsJsonAsync("/api/trips", new { raceId = monthOnly.Id })).StatusCode == HttpStatusCode.BadRequest, "month-only dates required");

@@ -168,7 +168,7 @@ The API guard checks the resolved connection string, including environment-varia
      headers: { Authorization: `Bearer ${token}` }
    });
    if (!response.ok) throw new Error(`Race request failed: ${response.status}`);
-   console.log((await response.json()).length); // Expected: 85
+   console.log((await response.json()).length); // Expected: 88
    ```
 
 The expected count assumes the development catalog remains populated. ACS managed-domain sending is capped at 10 emails per hour; coordinate tests so you do not exhaust the limit.
@@ -209,7 +209,7 @@ The authenticated profile is stored server-side. `GET /api/profile` returns the 
 
 The authenticated `GET /api/races` accepts optional `discipline`, `q` (name or city substring), and `featured=true` filters. `GET /api/races/{id}` returns one race or 404. Missing dates stay null. Each race's `distanceClasses` is a non-null, canonically ordered set; `distanceLabel` remains display-only.
 
-The canonical seed for development and the Phase 7 production load is [race-catalog.json](scripts/race-catalog.json). It includes all 85 races, the verified major windows, and human-curated distance sets. The historical [major windows](scripts/major-entry-windows.json) and [11-race addition](scripts/verified-races-2026-12-03.json) document reconciliation; they are not separate import sources. The future item 17b refresh extractor must emit `distanceClasses` as a set; neither the importer nor the extractor should derive classes from `distanceLabel`.
+The canonical seed for development and the Phase 7 production load is [race-catalog.json](scripts/race-catalog.json). It includes all 88 races, the verified major windows, and human-curated distance sets. The historical [major windows](scripts/major-entry-windows.json) and [11-race addition](scripts/verified-races-2026-12-03.json) document reconciliation; they are not separate import sources. The future item 17b refresh extractor must emit `distanceClasses` as a set; neither the importer nor the extractor should derive classes from `distanceLabel`.
 
 The development catalog has already been populated; do not rerun the importer as part of normal setup. For an authorized one-time import into an empty `tz-dev` catalog, validate and then import the checked-in seed:
 
@@ -242,7 +242,16 @@ After applying `AddRaceDistanceClasses` using the migration guard above, synchro
 node scripts\import-race-catalog.cjs --sync-distances
 ```
 
-The sync checks the configured and connected database, requires the seed and database to contain the same 85 IDs, and updates the child rows transactionally without changing the race records.
+The sync checks the configured and connected database, requires the seed and database to contain the same 88 IDs, and updates the child rows transactionally without changing the race records.
+
+For an authorized full catalog replacement in `tz-dev`, first inspect the removal candidates and their tracker and trip reference counts:
+
+```powershell
+node scripts\import-race-catalog.cjs --audit
+node scripts\import-race-catalog.cjs --sync
+```
+
+Both operations check the configured and connected database. The sync rechecks references in a serializable transaction and aborts without changes if any removal candidate is referenced; the current schema restricts those deletions. It never deletes user data. Otherwise it upserts the full seed, removes absent races and their distance classes, and sets `source` to the official URL hostname and `lastVerified` to 2026-12-05. It rejects missing URLs and past next dates. Charlottesville and Medford deliberately have no next date because official sources conflict.
 
 The HTTP integration checks use a test authentication scheme, not a real user login:
 

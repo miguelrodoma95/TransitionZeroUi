@@ -87,8 +87,8 @@ public static class RaceCatalogImport
         if (args.Contains("--sync-race-distances"))
         {
             var storedIds = await db.RaceEvents.Select(race => race.Id).ToListAsync();
-            if (races.Count != 85 || !storedIds.ToHashSet(StringComparer.Ordinal).SetEquals(races.Select(race => race.Id)))
-                throw new InvalidOperationException("Distance sync requires the exact 85 catalog IDs.");
+            if (races.Count != 88 || !storedIds.ToHashSet(StringComparer.Ordinal).SetEquals(races.Select(race => race.Id)))
+                throw new InvalidOperationException("Distance sync requires the exact 88 catalog IDs.");
             db.RaceDistanceClasses.RemoveRange(await db.RaceDistanceClasses.ToListAsync());
             await db.SaveChangesAsync();
             db.RaceDistanceClasses.AddRange(races.SelectMany(race => race.Classes));
@@ -115,8 +115,56 @@ public static class RaceCatalogImport
             Console.WriteLine($"Inserted {inserted} races into tz-dev; skipped {races.Count - inserted} existing IDs.");
             return;
         }
-        if (races.Count != 85)
-            throw new InvalidOperationException("Race import must contain 85 distinct IDs.");
+        if (args.Contains("--audit-race-catalog") || args.Contains("--sync-race-catalog"))
+        {
+            if (races.Count != 88)
+                throw new InvalidOperationException("Catalog sync requires 88 distinct IDs.");
+            foreach (var race in races)
+            {
+                if (!Uri.TryCreate(race.OfficialUrl, UriKind.Absolute, out var url) ||
+                    (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp))
+                    throw new InvalidOperationException($"Invalid official URL for {race.Id}.");
+                if (args.Contains("--sync-race-catalog") && race.NextDate < DateOnly.FromDateTime(DateTime.UtcNow))
+                    throw new InvalidOperationException($"Next date is in the past for {race.Id}.");
+                race.Source = url.Host;
+                race.LastVerified = new DateOnly(2026, 12, 5);
+            }
+            var stored = await db.RaceEvents.Include(race => race.Classes).ToListAsync();
+            var ids = races.Select(race => race.Id).ToHashSet(StringComparer.Ordinal);
+            var removed = stored.Where(race => !ids.Contains(race.Id)).ToList();
+            var removedIds = removed.Select(race => race.Id).ToArray();
+            var trackers = await db.TrackerEntries.Where(entry => removedIds.Contains(entry.RaceId))
+                .GroupBy(entry => entry.RaceId).Select(group => new { Id = group.Key, Count = group.Count() }).ToListAsync();
+            var trips = await db.Trips.Where(trip => trip.RaceId != null && removedIds.Contains(trip.RaceId))
+                .GroupBy(trip => trip.RaceId).Select(group => new { Id = group.Key, Count = group.Count() }).ToListAsync();
+            foreach (var race in removed)
+                Console.WriteLine($"Removal candidate {race.Id}: {trackers.FirstOrDefault(x => x.Id == race.Id)?.Count ?? 0} tracker entries, {trips.FirstOrDefault(x => x.Id == race.Id)?.Count ?? 0} trips.");
+            Console.WriteLine($"Catalog comparison: {races.Count(race => stored.Any(existing => existing.Id == race.Id))} updates, {races.Count(race => stored.All(existing => existing.Id != race.Id))} inserts, {removed.Count} removals.");
+            if (args.Contains("--audit-race-catalog"))
+                return;
+            if (trackers.Count != 0 || trips.Count != 0)
+                throw new InvalidOperationException("Refusing sync: removal candidates are referenced by user data. No changes were made.");
+            db.RaceDistanceClasses.RemoveRange(stored.SelectMany(race => race.Classes));
+            await db.SaveChangesAsync();
+            foreach (var race in races)
+            {
+                var existing = stored.SingleOrDefault(item => item.Id == race.Id);
+                if (existing is null)
+                    db.RaceEvents.Add(race);
+                else
+                {
+                    db.Entry(existing).CurrentValues.SetValues(race);
+                    db.RaceDistanceClasses.AddRange(race.Classes);
+                }
+            }
+            db.RaceEvents.RemoveRange(removed);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            Console.WriteLine($"Synced {races.Count} races in tz-dev.");
+            return;
+        }
+        if (races.Count != 88)
+            throw new InvalidOperationException("Race import must contain 88 distinct IDs.");
         if (await db.RaceEvents.AnyAsync())
             throw new InvalidOperationException("Refusing import: the race catalog is not empty.");
         db.RaceEvents.AddRange(races);

@@ -21,7 +21,7 @@ function run(args, races = seed) {
       return require(name);
     },
     process: { argv: ['node', 'import-race-catalog.cjs', ...args], env: {} },
-    console
+    console, URL
   });
   return command;
 }
@@ -29,7 +29,7 @@ function run(args, races = seed) {
 test('canonical seed preserves reconciled major windows and all later races', () => {
   const command = run([]);
   assert.equal(command.argv.at(-1), '--seed-races');
-  assert.equal(command.input.length, 85);
+  assert.equal(command.input.length, 88);
   for (const expected of windows) {
     const race = command.input.find(item => item.id === expected.id);
     for (const field of ['entryOpensAt', 'entryClosesAt', 'resultsDate', 'lastVerified'])
@@ -37,9 +37,38 @@ test('canonical seed preserves reconciled major windows and all later races', ()
   }
   for (const expected of verified) {
     const { distanceClasses, ...race } = command.input.find(item => item.id === expected.id);
-    assert.deepEqual(race, expected);
+    assert.deepEqual(race, expected.id === 'tri-703-victoria'
+      ? { ...expected, distanceLabel: 'Half · 1.9 / 90 / 21.1 km' } : expected);
     assert.ok(Array.isArray(distanceClasses));
   }
+});
+
+test('catalog sync and audit use the full seed including metadata for new rows', () => {
+  for (const [mode, expected] of [['--sync', '--sync-race-catalog'], ['--audit', '--audit-race-catalog']]) {
+    const command = run([mode]);
+    assert.equal(command.argv.at(-1), expected);
+    assert.equal(command.input.length, 88);
+    const race = command.input.find(item => item.id === 'swim-usms-ownc-medford');
+    assert.equal(race.nextDate, null);
+    assert.equal(race.source, new URL(race.officialUrl).hostname);
+    assert.equal(race.lastVerified, '2026-12-05');
+  }
+});
+
+test('standardized catalog has the intended additions, removals and verified dates', () => {
+  const ids = new Set(seed.map(race => race.id));
+  for (const id of ['hyrox-berlin', 'swim-escape-alcatraz', 'swim-uss-midwinter'])
+    assert.equal(ids.has(id), false);
+  for (const id of ['swim-alcatraz-sharkfest', 'tri-escape-from-alcatraz',
+    'swim-usms-ownc-sarasota', 'swim-usms-ownc-napa',
+    'swim-usms-ownc-charlottesville', 'swim-usms-ownc-medford'])
+    assert.equal(ids.has(id), true);
+  for (const race of seed) {
+    assert.ok(['http:', 'https:'].includes(new URL(race.officialUrl).protocol), race.id);
+    assert.ok(!race.nextDate || race.nextDate >= '2026-12-05', race.id);
+  }
+  for (const id of ['swim-usms-ownc-charlottesville', 'swim-usms-ownc-medford'])
+    assert.equal(seed.find(race => race.id === id).nextDate, null);
 });
 
 test('sync passes canonical sets to the guarded API and rejects invalid sets', () => {
@@ -56,7 +85,7 @@ test('sync passes canonical sets to the guarded API and rejects invalid sets', (
 test('insert-missing sends the eleven canonical records to the guarded API', () => {
   const command = run(['--insert-missing']);
   assert.equal(command.argv.at(-1), '--insert-missing-races');
-  assert.deepEqual(command.input.map(item => item.id), verified.map(item => item.id));
+  assert.deepEqual(command.input.map(item => item.id).sort(), verified.map(item => item.id).sort());
 });
 
 test('major window updates come from the canonical seed', () => {
